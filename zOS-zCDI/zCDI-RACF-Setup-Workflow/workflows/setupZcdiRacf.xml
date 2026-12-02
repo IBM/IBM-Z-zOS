@@ -1,0 +1,142 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup Workflow - Modular Master Driver                   */
+/* File: setupZcdiRacf.xml                                                   */
+/*                                                                            */
+/* This is the modular equivalent of CYR_RACF_Setup.xml.                    */
+/* The original CYR_RACF_Setup.xml is preserved untouched.                  */
+/*                                                                            */
+/* Structure:                                                                 */
+/*   variable_imports.xml         - All <variable> and <atCreate> declarations*/
+/*   steps/phase1_identity.xml    - Phase 1: Groups, User IDs, WSGUEST       */
+/*   steps/phase2_started_server.xml - Phase 2: STARTED + SERVER class      */
+/*   steps/phase3_app_security.xml   - Phase 3: APPL + EJBROLE              */
+/*   steps/phase4_keyring.xml    - Phase 4: CA, Keyring, Certificates       */
+/*   steps/phase5_icsf.xml       - Phase 5: ICSF CSFSERV Permits            */
+/*   steps/phase6_aes.xml        - Phase 6: AES Password Key                */
+/*   steps/phase7_users.xml      - Phase 7: End User Onboarding             */
+/*                                                                            */
+/* Phases 1-7: Full RACF provisioning for a Liberty z/OS deployment         */
+/*                                                                            */
+/*   Phase 1 - Identity Setup                                                 */
+/*     1a setupGroups      : Pre-flight + ADDGROUP all 4 groups (merged)      */
+/*     1b setupUsers       : Pre-flight + ADDUSER Angel/Liberty (merged)      */
+/*     1c setupWsguest     : Exists-check + pre-flight + ADDGROUP/ADDUSER (merged) */
+/*                                                                            */
+/*   Phase 2 - STC Profiles                                                   */
+/*     2a setupStarted : STARTED class only — pre-flight + RDEFINE STARTED   */
+/*     2b setupServer  : SERVER class only — pre-flight + RDEFINE + PERMIT   */
+/*                                                                            */
+/*   Phase 3 - APPL and EJBROLE                                               */
+/*     3a setupAppl    : Pre-flight + RDEFINE APPL + PERMITs (merged)        */
+/*     3b setupEjbrole : Pre-flight + RDEFINE EJBROLE ADMIN/USER (merged)    */
+/*                                                                            */
+/*   Phase 4 - Keyring and Certificates                                       */
+/*     4a setupCa      : Pre-flight + CA verify/create MODAL (merged)        */
+/*     4b setupKeyring : Pre-flight + ADDRING + connect + permits (merged)   */
+/*     4c setupCert    : Pre-flight + GENCERT SW/HW MODAL (merged)           */
+/*                                                                            */
+/*   Phase 5 - ICSF CSFSERV Permits                                           */
+/*     5a setupIcsf    : SW gate + pre-flight + PERMIT CSFSERV (merged)      */
+/*                                                                            */
+/*   Phase 6 - AES Encryption Key                                             */
+/*     6a setupAes     : Pre-flight + GENCERT AES + connect (merged)         */
+/*                                                                            */
+/*   Phase 7 - End User Onboarding                                            */
+/*     7a setupAdminUser : Pre-flight + CONNECT admin user (merged)           */
+/*     7b setupAppUser   : Pre-flight + CONNECT app user (merged)             */
+/*                                                                            */
+/*   Phase 8 - Liberty Workflow Handoff                                       */
+/*     8  libertyHandoffSummary : Instruction-only — lists all values to      */
+/*                                carry into zcdi_install.properties          */
+/*                                                                            */
+/******************************************************************************/
+-->
+<!DOCTYPE workflow [
+    <!ENTITY variables        SYSTEM "variable_imports.xml">
+    <!ENTITY step_phase1      SYSTEM "steps/phase1_identity.xml">
+    <!ENTITY step_phase2      SYSTEM "steps/phase2_started_server.xml">
+    <!ENTITY step_phase3      SYSTEM "steps/phase3_app_security.xml">
+    <!ENTITY step_phase4      SYSTEM "steps/phase4_keyring.xml">
+    <!ENTITY step_phase5      SYSTEM "steps/phase5_icsf.xml">
+    <!ENTITY step_phase6      SYSTEM "steps/phase6_aes.xml">
+    <!ENTITY step_phase7      SYSTEM "steps/phase7_users.xml">
+    <!ENTITY step_phase8      SYSTEM "steps/phase8_liberty_handoff.xml">
+]>
+<workflow xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+          xsi:noNamespaceSchemaLocation="schemas/workflow_v1.xsd">
+
+    <!-- ================================================================= -->
+    <!--  Workflow metadata                                                  -->
+    <!-- ================================================================= -->
+    <workflowInfo>
+        <workflowID>CYR-RACF-SETUP-V8</workflowID>
+        <workflowDefaultName>CYR Liberty RACF Setup</workflowDefaultName>
+        <workflowDescription>CYR Liberty RACF Setup - Phases 1-8: Identity, STC, APPL, EJBROLE, Keyring, Certs, ICSF, AES, Users</workflowDescription>
+        <workflowVersion>12.7.0</workflowVersion>
+        <vendor>IBM</vendor>
+        <General/>
+    </workflowInfo>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations (all <variable> and <atCreate> elements)    -->
+    <!-- ================================================================= -->
+    &variables;
+
+    <!-- ================================================================= -->
+    <!--  Phase 1 - Identity Setup: Groups, User IDs, WSGUEST               -->
+    <!-- ================================================================= -->
+    &step_phase1;
+
+    <!-- ================================================================= -->
+    <!--  Phase 2 - STARTED Class and SERVER Profiles                       -->
+    <!-- ================================================================= -->
+    &step_phase2;
+
+    <!-- ================================================================= -->
+    <!--  Phase 3 - APPL and EJBROLE Profiles                               -->
+    <!-- ================================================================= -->
+    &step_phase3;
+
+    <!-- ================================================================= -->
+    <!--  Phase 4 - Keyring and Certificates                                -->
+    <!-- ================================================================= -->
+    &step_phase4;
+
+    <!-- ================================================================= -->
+    <!--  Phase 5 - ICSF CSFSERV Permits                                    -->
+    <!-- ================================================================= -->
+    &step_phase5;
+
+    <!-- ================================================================= -->
+    <!--  Phase 6 - AES Password Encryption Key                             -->
+    <!-- ================================================================= -->
+    &step_phase6;
+
+    <!-- ================================================================= -->
+    <!--  Phase 7 - End User Onboarding                                     -->
+    <!-- ================================================================= -->
+    &step_phase7;
+
+    <!-- ================================================================= -->
+    <!--  Phase 8 - Liberty Workflow Handoff Summary                        -->
+    <!-- ================================================================= -->
+    &step_phase8;
+
+</workflow>

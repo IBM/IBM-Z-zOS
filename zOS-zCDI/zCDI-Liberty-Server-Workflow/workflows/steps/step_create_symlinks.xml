@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="createDirectoriesAndSymlinks" optional="false">
+    <title>Create Liberty Server Directories &amp; Establish Symlinks</title>
+    <description>Creates the Liberty server instance directory hierarchy (/etc/cyr/servers/CYRLIB) and links immutable SMP/E base assets (server.xml, apps/ containing all WAR archives) into user space without file duplication.</description>
+    <prereqStep name="verifyPrerequisites"/>
+    <variableValue name="CYR_product_install_dir"      scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_config_dir"               scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_runtime_dir"              scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_server_name"              scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_user_id"          scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_group"            scope="instance" noPromptIfSet="false" required="true"/>
+    <instructions substitution="true">Creates Liberty server instance directories, sets ownership to Liberty user and group, and symlinks immutable server.xml and apps/ from SMP/E base.</instructions>
+    <weight>1</weight>
+    <autoEnable>true</autoEnable>
+    <template>
+        <fileTemplate substitution="true">scripts/create-dirs-and-symlinks.sh</fileTemplate>
+        <submitAs>shell-JCL</submitAs>
+    </template>
+</step>

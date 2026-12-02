@@ -1,0 +1,143 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* zCDI Db2 Schema Provisioning - Phase 3: Verification and Handoff           */
+/* File: steps/phase3_validate_handoff.xml                                    */
+/*                                                                            */
+/* Included into setupZcdiDb2.xml via XML entity reference.                   */
+/*                                                                            */
+/*   3a queryProvisionedObjects : JCL    - count objects under the IDM schema */
+/*   3b verifyIdmSchema         : script - fail if the count is zero          */
+/*   3c libertyHandoffSummary   : instruction only - values for Liberty       */
+/******************************************************************************/
+-->
+    <step name="phase3_ValidateHandoff">
+        <title>Phase 3 - Verify Schema and Hand Off to the Liberty Workflow</title>
+        <description>Confirms the schema objects exist after provisioning, then lists the values
+            to carry into the Liberty provisioning workflow.</description>
+
+        <step name="queryProvisionedObjects" optional="false">
+            <title>Phase 3a: Count objects in schema ${instance-CYR_DB2_IDM_SCHEMA}</title>
+            <description>Read-only catalog query that counts tables, views and MQTs owned by
+                ${instance-CYR_DB2_IDM_SCHEMA} after provisioning. Phase 3b evaluates the result.</description>
+            <prereqStep name="execCYRSTGDT"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_IDM_SCHEMA" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"   scope="instance" noPromptIfSet="true" required="false"/>
+
+            <instructions substitution="true"><p>
+                Submits a batch job that runs one <b>SELECT COUNT(*)</b> against SYSIBM.SYSTABLES for
+                creator <b>${instance-CYR_DB2_IDM_SCHEMA}</b>. Nothing is changed.<br/><br/>
+                <b>Expected result:</b> job ends with RC=0. Phase 3b reads the result and
+                deletes the work file.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <fileTemplate substitution="true">jcl/count-idm-objects.jcl</fileTemplate>
+                <submitAs maxRc="0">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="verifyIdmSchema" optional="false">
+            <title>Phase 3b: Verify schema ${instance-CYR_DB2_IDM_SCHEMA} has objects</title>
+            <description>Fails if ${instance-CYR_DB2_IDM_SCHEMA} owns no tables, views or MQTs after
+                the SQL chain has finished.</description>
+            <prereqStep name="queryProvisionedObjects"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_IDM_SCHEMA" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"   scope="instance" noPromptIfSet="true" required="false"/>
+
+            <instructions substitution="true"><p>
+                Runs <b>verify_idm_schema.sh</b>. It passes when at least one table, view or MQT
+                is owned by <b>${instance-CYR_DB2_IDM_SCHEMA}</b>.<br/><br/>
+                <b>If it fails with zero objects:</b> the SQL jobs finished but nothing was created
+                under this schema. Check that <b>CYR_DB2_IDM_SCHEMA</b> matches the schema used
+                inside the SQL members.<br/><br/>
+                This step deletes the Phase 3a work file. To re-run it, re-run Phase 3a first.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/verify_idm_schema.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 3 schema verification complete</successPattern>
+                <failedPattern>SCHEMA-VERIFY-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="libertyHandoffSummary" optional="false">
+            <title>Phase 3c: Record values for the Liberty Provisioning Workflow</title>
+            <description>Instruction-only. Lists the values from this workflow that the Liberty
+                provisioning workflow (provisionZcdiServer.xml) needs.</description>
+            <prereqStep name="verifyIdmSchema"/>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_IDM_SCHEMA" scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Db2 schema provisioning is complete.</b><br/><br/>
+
+                Enter these values in <b>zcdi_app_install.properties</b> before you run the Liberty
+                Provisioning Workflow (provisionZcdiServer.xml):<br/><br/>
+
+                Liberty property: CYR_db2_subsystem<br/>
+                Value           : <b>${instance-CYR_DB2_SUBSYSTEM}</b><br/>
+                <i>This workflow's CYR_DB2_SUBSYSTEM is the Db2 SSID. The Liberty property is the
+                Db2 location name. Use the LOCATION value from <code>-DISPLAY DDF</code> if it
+                differs from the SSID.</i><br/><br/>
+
+                Liberty property: CYR_idm_schema<br/>
+                Value           : <b>${instance-CYR_DB2_IDM_SCHEMA}</b><br/><br/>
+
+                <b>Values this workflow does not know. Get them from your Db2 administrator:</b><br/>
+                CYR_db2_host: Db2 host name or IP address<br/>
+                CYR_db2_port: Db2 DRDA SQL port (see <code>-DISPLAY DDF</code>)<br/>
+                CYR_db2_user: Db2 user ID the Liberty server connects as<br/>
+                CYR_db2_password: AES-encoded password, produced in Liberty workflow Step 4b<br/>
+                CYR_db2_driver_path: path to db2jcc4.jar<br/><br/>
+
+                <b>Not done by this workflow:</b><br/>
+                GRANTs that let the Liberty connection user read and write the zCDI tables.
+                If your site does not grant access through the SQL members, have your Db2
+                administrator grant it before you start the Liberty server.<br/><br/>
+
+                <b>Next step:</b> run the Liberty Provisioning Workflow.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+        </step>
+
+    </step>
+    <!-- END phase3_ValidateHandoff -->

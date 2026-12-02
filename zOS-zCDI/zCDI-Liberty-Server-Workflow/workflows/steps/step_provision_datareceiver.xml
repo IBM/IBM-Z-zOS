@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="provisionDataReceiver" optional="false">
+    <title>Provision CDP Data Receiver Instance</title>
+    <description>Creates the writable Data Receiver instance directory hierarchy (/var/cyr/DR), establishes symbolic links to immutable SMP/E base binaries and scripts without copying, customizes cdpdr.properties, generates EBCDIC-ready log4j2.xml, and sets ownership and 766 permissions.</description>
+    <prereqStep name="createDirectoriesAndSymlinks"/>
+    <variableValue name="CYR_product_install_dir"       scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_runtime_dir"               scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_cdp_data_receiver_port"    scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_cdp_enable_trace_ssl"      scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_java_home"                scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_user_id"           scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_group"             scope="instance" noPromptIfSet="false" required="true"/>
+    <instructions substitution="true">Provisions the CDP Data Receiver instance directory (${instance-CYR_runtime_dir}/DR), establishes symlinks to SMP/E base (${instance-CYR_product_install_dir}/base/DR), customizes configuration files for port ${instance-CYR_cdp_data_receiver_port}, and sets 766 permissions with ${instance-CYR_liberty_user_id} ownership.</instructions>
+    <weight>1</weight>
+    <autoEnable>true</autoEnable>
+    <template>
+        <fileTemplate substitution="true">scripts/provision-datareceiver.sh</fileTemplate>
+        <submitAs>shell-JCL</submitAs>
+    </template>
+</step>

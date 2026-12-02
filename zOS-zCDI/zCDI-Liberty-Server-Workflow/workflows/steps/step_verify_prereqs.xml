@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="verifyPrerequisites" optional="false">
+    <title>Verify System &amp; Product Prerequisites</title>
+    <description>Validates the presence of the 64-bit Java SDK, WebSphere Liberty runtime binaries, SMP/E product installation directories, and RACF OMVS segment definitions.</description>
+    <variableValue name="CYR_product_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_java_home" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_user_id" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_angel_user_id" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_config_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_runtime_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_db2_driver_path" scope="instance" noPromptIfSet="false" required="false"/>
+    <instructions substitution="true"><p>
+        Run the prerequisite verification script to ensure all system dependencies
+        and product binaries are accessible before provisioning begins.<br/><br/>
+
+        <b>BEFORE RUNNING THIS STEP — zFS Filesystems must be mounted:</b><br/>
+        This step will FAIL if the following directories are not already mounted as zFS filesystems:<br/>
+        <pre>
+  Config  : ${instance-CYR_config_dir}
+  Runtime : ${instance-CYR_runtime_dir}</pre>
+        If either is not mounted, complete the <b>Pre-Workflow: Allocate and Mount zFS Filesystems</b>
+        steps in the Workflow User Guide before proceeding. Then verify with:<br/>
+        <pre>  df ${instance-CYR_config_dir}
+  df ${instance-CYR_runtime_dir}</pre>
+        Both must show <b>Available</b> status before running this step.<br/><br/>
+
+        <b>Before running this step — verify the following fields in zcdi_install.properties
+        have been populated from the RACF Setup Workflow output (Phase 8 Handoff):</b><br/><br/>
+
+        <b>From RACF Phase 1 (Identity):</b><br/>
+        CYR_liberty_user_id  = ${instance-CYR_liberty_user_id}   (RACF: CYR_LIBERTY_USERID)<br/>
+        CYR_angel_user_id    = ${instance-CYR_angel_user_id}      (RACF: CYR_ANGEL_USERID)<br/>
+        CYR_liberty_group    = ${instance-CYR_liberty_group}      (RACF: CYR_LIBERTY_GROUP)<br/>
+        CYR_racf_admin_group = ${instance-CYR_racf_admin_group}   (RACF: CYR_ADMIN_GROUP)<br/>
+        CYR_racf_user_group  = ${instance-CYR_racf_user_group}    (RACF: CYR_USER_GROUP)<br/><br/>
+
+        <b>From RACF Phase 2 (Started Tasks):</b><br/>
+        CYR_angel_proc_name    = ${instance-CYR_angel_proc_name}    (RACF: CYR_ANGEL_STC)<br/>
+        CYR_server_proc_name   = ${instance-CYR_server_proc_name}   (RACF: CYR_LIBERTY_STC)<br/>
+        CYR_saf_profile_prefix = ${instance-CYR_saf_profile_prefix} (RACF: CYR_SAF_PREFIX)<br/><br/>
+
+        <b>From RACF Phase 4 (Keyring and Certificates):</b><br/>
+        CYR_keyring_name   = ${instance-CYR_keyring_name}   (RACF: CYR_KEYRING)<br/>
+        CYR_jwt_key_alias  = ${instance-CYR_jwt_key_alias}  (RACF: CYR_CERT_LABEL_SW or CYR_CERT_LABEL_HW)<br/><br/>
+
+        <b>From RACF Phase 6 (AES Key):</b><br/>
+        CYR_aes_encryption_key_label = ${instance-CYR_aes_encryption_key_label}  (RACF: CYR_AES_LABEL)<br/><br/>
+
+        If any of these values are empty or incorrect, stop and complete the RACF Setup Workflow first.
+    </p></instructions>
+    <weight>1</weight>
+    <autoEnable>true</autoEnable>
+    <template>
+        <fileTemplate substitution="true">scripts/verify-prereqs.sh</fileTemplate>
+        <submitAs>shell-JCL</submitAs>
+    </template>
+</step>

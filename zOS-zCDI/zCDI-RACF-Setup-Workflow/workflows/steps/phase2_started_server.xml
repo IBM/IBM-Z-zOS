@@ -1,0 +1,150 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 2: Started Tasks and SERVER Profiles       */
+/* File: steps/phase2_started_server.xml                                      */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   2a setupStarted : STARTED class only — pre-flight + RDEFINE STARTED     */
+/*   2b setupServer  : SERVER class only — pre-flight + RDEFINE + PERMIT BBG.*/
+/******************************************************************************/
+-->
+    <step name="phase2_StartedServer">
+        <title>Phase 2 - Angel and Liberty Started Tasks and SERVER Profiles</title>
+        <description>Pre-flight check of STARTED and SERVER class profiles,
+            then define STARTED profiles (Angel TRUSTED=NO, Liberty TRUSTED=NO)
+            and SERVER class profiles for Angel connection, security domain,
+            and authorized modules. Phase 2a must pass before 2b runs.</description>
+
+        <step name="setupStarted" optional="false">
+            <title>Phase 2a: Verify and Define Liberty RACF STARTED Profiles</title>
+            <description>Runs pre-flight checks then creates STARTED class profiles for the
+                Angel and Liberty started tasks in a single step. Pre-flight verifies STARTED
+                profiles are absent only. Only if ALL checks pass does the step proceed to
+                RDEFINE. Both Angel and Liberty are defined with TRUSTED(NO).
+                SERVER class profiles (BBG.*) are handled in Phase 2b.</description>
+
+            <prereqStep name="setupWsguest"/>
+
+            <variableValue name="CYR_ANGEL_STC"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_USERID"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_GROUP"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_STC"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_USERID" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"  scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                STARTED class must be active (SETROPTS CLASSACT(STARTED)).<br/><br/>
+                This step runs <b>setup_started.sh</b> which performs pre-flight checks
+                and then defines both STARTED class profiles in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any RDEFINE):</b><br/>
+                Check 1: STARTED profiles must be absent — ${instance-CYR_ANGEL_STC}.**, ${instance-CYR_LIBERTY_STC}.**<br/><br/>
+                <b>Part 2 — STARTED profile creation (only runs if ALL checks pass):</b><br/>
+                RDEFINE STARTED ${instance-CYR_ANGEL_STC}.** STDATA(USER(${instance-CYR_ANGEL_USERID}) GROUP(${instance-CYR_ANGEL_GROUP}) PRIVILEGED(NO) TRUSTED(NO) TRACE(YES))<br/>
+                RDEFINE STARTED ${instance-CYR_LIBERTY_STC}.** STDATA(USER(${instance-CYR_LIBERTY_USERID}) GROUP(${instance-CYR_LIBERTY_GROUP}) PRIVILEGED(NO) TRUSTED(NO) TRACE(YES))<br/>
+                SETROPTS RACLIST(STARTED) REFRESH<br/><br/>
+                <b>NOTE:</b> Both Angel and Liberty STARTED profiles use TRUSTED(NO).
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_started.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 2 STARTED complete</successPattern>
+                <failedPattern>RACF-STARTED-EXISTS</failedPattern>
+                <failedPattern>RACF-RDEFINE-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupServer" optional="false">
+            <title>Phase 2b: Verify and Define SERVER Class Profiles</title>
+            <description>Runs pre-flight checks then creates SERVER class profiles and applies
+                PERMITs in a single step. Pre-flight verifies: BBG.ANGEL and BBG.SECPFX
+                profiles are absent, and all five BBG.AUTHMOD.* IBM Liberty system profiles
+                exist. Only if ALL checks pass does the step proceed to RDEFINE and PERMIT.
+                BBG.AUTHMOD.* profiles are NOT created by this workflow — they are IBM Liberty
+                system profiles. Only PERMITs are issued against them. If any are missing,
+                the step fails with RACF-AUTHMOD-MISSING and prints the exact TSO commands
+                needed to create them.</description>
+
+            <prereqStep name="setupStarted"/>
+
+            <variableValue name="CYR_ANGEL_STC"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_USERID"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_GROUP"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_STC"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SAF_PREFIX"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_USERID" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"  scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                SERVER class must be active (SETROPTS CLASSACT(SERVER)).<br/><br/>
+                This step runs <b>setup_server.sh</b> which performs pre-flight checks
+                and then creates all SERVER class profiles in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any RDEFINE):</b><br/>
+                Check 1: SERVER profiles must be absent — BBG.ANGEL.${instance-CYR_ANGEL_STC}, BBG.SECPFX.${instance-CYR_SAF_PREFIX}<br/>
+                Check 2: The following IBM Liberty system profiles must ALL exist in the SERVER class:<br/>
+                  BBG.AUTHMOD.BBGZSAFM<br/>
+                  BBG.AUTHMOD.BBGZSAFM.SAFCRED<br/>
+                  BBG.AUTHMOD.BBGZSAFM.ZOSDUMP<br/>
+                  BBG.AUTHMOD.BBGZSAFM.ZOSWLM<br/>
+                  BBG.AUTHMOD.BBGZSAFM.TXRRS<br/><br/>
+                <b>If any BBG.AUTHMOD.* profiles are missing — RACF-AUTHMOD-MISSING:</b><br/>
+                These are IBM Liberty system profiles. This workflow does not create or modify them —
+                they are not unique to this Liberty instance and must not be owned by this workflow.<br/>
+                They are normally defined during IBM Liberty SMP/E installation on this LPAR.<br/><br/>
+                The step output prints the exact ready-to-run TSO command for each missing profile.
+                A RACF SPECIAL user must run the following for each missing profile, then re-run this step:<br/>
+                  tsocmd "RDEFINE SERVER &lt;missing-profile&gt; UACC(NONE)"<br/>
+                  tsocmd "SETROPTS RACLIST(SERVER) REFRESH"<br/><br/>
+                If you do not have RACF SPECIAL authority, copy the commands from the step output
+                and provide them to your RACF administrator.<br/><br/>
+                <b>Part 2 — SERVER profile creation (only runs if ALL checks pass):</b><br/>
+                RDEFINE SERVER BBG.ANGEL.${instance-CYR_ANGEL_STC} UACC(NONE)<br/>
+                RDEFINE SERVER BBG.SECPFX.${instance-CYR_SAF_PREFIX} UACC(NONE)<br/>
+                PERMIT BBG.AUTHMOD.BBGZSAFM, .SAFCRED, .ZOSDUMP, .ZOSWLM, .TXRRS — Liberty user+group<br/>
+                SETROPTS RACLIST(SERVER) REFRESH<br/><br/>
+                <b>Note:</b> BBG.AUTHMOD.* are IBM Liberty system profiles shared across Liberty instances
+                on this LPAR. This workflow only issues PERMITs — it never RDEFINEs or modifies these profiles.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_server.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 2 SERVER complete</successPattern>
+                <failedPattern>RACF-SERVER-EXISTS</failedPattern>
+                <failedPattern>RACF-AUTHMOD-MISSING</failedPattern>
+                <failedPattern>RACF-RDEFINE-FAILED</failedPattern>
+                <failedPattern>RACF-PERMIT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase2_StartedServer -->

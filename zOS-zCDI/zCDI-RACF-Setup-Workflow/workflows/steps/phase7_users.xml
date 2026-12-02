@@ -1,0 +1,122 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 7: End User Onboarding                     */
+/* File: steps/phase7_users.xml                                               */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   7a setupAdminUser : Pre-flight + CONNECT admin user to admin group (merged) */
+/*   7b setupAppUser   : Pre-flight + CONNECT app user to user group (merged)    */
+/******************************************************************************/
+-->
+    <step name="phase7_UserOnboard">
+        <title>Phase 7 - End User Onboarding: Admin and App User Access</title>
+        <description>Connects existing RACF users to Liberty application groups
+            to grant EJBROLE roles. Admin user receives ADMIN role via
+            CYR_ADMIN_GROUP. App user receives USER role via CYR_USER_GROUP.
+            Users must already exist in RACF — this phase connects them only.</description>
+
+        <step name="setupAdminUser" optional="false">
+            <title>Phase 7a: Verify and Connect Admin User to Admin Group</title>
+            <description>Runs pre-flight checks then connects the admin user to the Liberty
+                admin group in a single step. Pre-flight verifies: admin group exists, admin
+                user exists in RACF, user not already connected to the admin group.
+                Only if ALL checks pass does the step proceed to CONNECT.</description>
+
+            <prereqStep name="setupAes"/>
+
+            <variableValue name="CYR_ADMIN_USERID" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_ADMIN_GROUP"  scope="instance" noPromptIfSet="true"  required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/><br/>
+                This step runs <b>setup_admin_user.sh</b> which performs pre-flight checks
+                and then connects the admin user in one operation.<br/><br/>
+                <b>Admin User  : ${instance-CYR_ADMIN_USERID}</b><br/>
+                <b>Admin Group : ${instance-CYR_ADMIN_GROUP}</b><br/><br/>
+                Members of ${instance-CYR_ADMIN_GROUP} receive the Liberty <b>EJBROLE ADMIN</b> role.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any CONNECT):</b><br/>
+                Check 1: Admin group ${instance-CYR_ADMIN_GROUP} must exist (from Phase 1a).<br/>
+                Check 2: Admin user ${instance-CYR_ADMIN_USERID} must exist in RACF (connects only — does not create).<br/>
+                Check 3: Admin user not already connected to ${instance-CYR_ADMIN_GROUP}.<br/><br/>
+                <b>Part 2 — Connection (only runs if ALL checks pass):</b><br/>
+                CONNECT ${instance-CYR_ADMIN_USERID} GROUP(${instance-CYR_ADMIN_GROUP})
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_admin_user.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 7 Admin User complete</successPattern>
+                <failedPattern>RACF-ADMIN-GROUP-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-ADMIN-USER-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-ADMIN-USER-ALREADY-CONNECTED</failedPattern>
+                <failedPattern>RACF-CONNECT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupAppUser" optional="false">
+            <title>Phase 7b: Verify and Connect App User to User Group</title>
+            <description>Runs pre-flight checks then connects the app user to the Liberty
+                user group in a single step. Pre-flight verifies: user group exists, app
+                user exists in RACF, user not already connected to the user group.
+                Only if ALL checks pass does the step proceed to CONNECT.</description>
+
+            <prereqStep name="setupAdminUser"/>
+
+            <variableValue name="CYR_APP_USERID"  scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_USER_GROUP"  scope="instance" noPromptIfSet="true"  required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/><br/>
+                This step runs <b>setup_app_user.sh</b> which performs pre-flight checks
+                and then connects the app user in one operation.<br/><br/>
+                <b>App User   : ${instance-CYR_APP_USERID}</b><br/>
+                <b>User Group : ${instance-CYR_USER_GROUP}</b><br/><br/>
+                Members of ${instance-CYR_USER_GROUP} receive the Liberty <b>EJBROLE USER</b> role.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any CONNECT):</b><br/>
+                Check 1: User group ${instance-CYR_USER_GROUP} must exist (from Phase 1a).<br/>
+                Check 2: App user ${instance-CYR_APP_USERID} must exist in RACF (connects only — does not create).<br/>
+                Check 3: App user not already connected to ${instance-CYR_USER_GROUP}.<br/><br/>
+                <b>Part 2 — Connection (only runs if ALL checks pass):</b><br/>
+                CONNECT ${instance-CYR_APP_USERID} GROUP(${instance-CYR_USER_GROUP})
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_app_user.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 7 App User complete</successPattern>
+                <failedPattern>RACF-USER-GROUP-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-APP-USER-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-APP-USER-ALREADY-CONNECTED</failedPattern>
+                <failedPattern>RACF-CONNECT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase7_UserOnboard -->

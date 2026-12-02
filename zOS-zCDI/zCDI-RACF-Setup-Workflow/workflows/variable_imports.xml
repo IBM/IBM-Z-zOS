@@ -1,0 +1,665 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Variable Declarations                             */
+/* File: variable_imports.xml                                                 */
+/*                                                                            */
+/* All <variable> and <atCreate> declarations for CYR_RACF_Setup.            */
+/* Included into the master driver via XML entity reference.                  */
+/*                                                                            */
+/* Variable categories:                                                       */
+/*   OMVS Mode       - CYR_OMVS_MODE (AUTO or MANUAL)                        */
+/*   Groups          - CYR_SUPGROUP, CYR_ANGEL_GROUP, CYR_LIBERTY_GROUP,     */
+/*                     CYR_ADMIN_GROUP, CYR_USER_GROUP (with GIDs)           */
+/*   WSGUEST         - CYR_WSGUEST_GROUP, CYR_WSGUEST_USERID (with GID/UID) */
+/*   User IDs        - CYR_ANGEL_USERID, CYR_LIBERTY_USERID (with UIDs)     */
+/*   Started Tasks   - CYR_ANGEL_STC, CYR_LIBERTY_STC, CYR_SAF_PREFIX       */
+/*   APPL/EJBROLE    - CYR_APPL_NAME                                         */
+/*   Keyring & Certs - CYR_CA_OPTION, CYR_CA_LABEL, CYR_KEYRING,            */
+/*                     CYR_KEY_STORAGE, CYR_CERT_LABEL_SW, CYR_CERT_LABEL_HW*/
+/*                     CYR_CERT_PKDS, CYR_CERT_CN, CYR_CERT_OU,             */
+/*                     CYR_CERT_COUNTRY, CYR_CERT_NOTAFTER                   */
+/*   AES Key         - CYR_AES_LABEL                                         */
+/*   End Users       - CYR_ADMIN_USERID, CYR_APP_USERID                      */
+/******************************************************************************/
+-->
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — OMVS ID Assignment Mode (Phase 1a/1b/1c) -->
+    <!-- ================================================================= -->
+
+    <!-- Home directory parent — base path for all created user OMVS HOME values -->
+    <variable name="CYR_HOME_PARENT_DIR" scope="instance" visibility="public">
+        <label>OMVS Home Parent Directory</label>
+        <abstract>Parent directory under which all created user home directories are placed (e.g. /u)</abstract>
+        <description>All ADDUSER commands set HOME to &lt;CYR_HOME_PARENT_DIR&gt;/&lt;userid&gt;.
+            The default /u matches the z/OS USS convention used by most sites.
+            Override only if your site uses a different home base path (e.g. /home or /usr/home).
+            Must start with / and must not end with / or whitespace.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <default>/u</default>
+        </string>
+    </variable>
+
+    <!-- OMVS ID assignment mode — AUTO uses AUTOGID/AUTOUID, MANUAL uses explicit values -->
+    <variable name="CYR_OMVS_MODE" scope="instance" visibility="public">
+        <label>OMVS ID Assignment Mode</label>
+        <abstract>AUTO to let RACF assign GIDs/UIDs automatically, MANUAL to specify explicit values</abstract>
+        <description>Controls how OMVS GIDs and UIDs are assigned for all groups and users
+            created in Phase 1. AUTO uses RACF AUTOGID/AUTOUID — requires SHARED.IDS profile
+            in FACILITY class with READ access for the executor. MANUAL requires explicit
+            GID/UID values to be provided for each group and user.</description>
+        <category>Liberty Groups</category>
+        <string valueMustBeChoice="true">
+            <choice>AUTO</choice>
+            <choice>MANUAL</choice>
+            <default>AUTO</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Groups (Phase 1a/1b)                      -->
+    <!-- ================================================================= -->
+
+    <!-- Superior group — must already exist, parent for all 4 new groups -->
+    <variable name="CYR_SUPGROUP" scope="instance" visibility="public">
+        <label>Superior Group</label>
+        <abstract>Existing RACF superior group that will own all 4 new Liberty groups (e.g. SYS1)</abstract>
+        <description>All four Liberty RACF groups (Angel, Liberty, Admin, User) are created
+            under this superior group. Must already exist in RACF — verified in
+            Phase 1a Check 1 before any ADDGROUP is issued.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>SYS1</default>
+        </string>
+    </variable>
+
+    <!-- Angel group — DFLTGRP for the Angel process user ID -->
+    <variable name="CYR_ANGEL_GROUP" scope="instance" visibility="public">
+        <label>Angel Process RACF Group</label>
+        <abstract>RACF group for the Liberty Angel process (e.g. CDIGANG)</abstract>
+        <description>High-privilege RACF group for the Angel STC only.
+            Used as DFLTGRP for the Angel user ID (CYR_ANGEL_USERID) created in Phase 1d.
+            Must not already exist in RACF.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>CYRGANG</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_ANGEL_GID" scope="instance" visibility="public">
+        <label>Angel Group OMVS GID</label>
+        <abstract>OMVS GID for the Angel RACF group — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>z/OS UNIX GID assigned to the Angel RACF group OMVS segment.
+            Must be unique across the LPAR — verified in Phase 1a Check 2.</description>
+        <category>Liberty Groups</category>
+        <string/>
+    </variable>
+
+    <!-- Liberty group — DFLTGRP for the Liberty server user ID -->
+    <variable name="CYR_LIBERTY_GROUP" scope="instance" visibility="public">
+        <label>Liberty Server RACF Group</label>
+        <abstract>RACF group for the Liberty server (e.g. CDIGLIB)</abstract>
+        <description>RACF group for the Liberty STC. Used as DFLTGRP for the Liberty
+            user ID (CYR_LIBERTY_USERID) created in Phase 1d. Also used for SERVER,
+            ICSF, keyring and RDATALIB permits in later phases.
+            Must not already exist in RACF.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>CYRGLIB</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_LIBERTY_GID" scope="instance" visibility="public">
+        <label>Liberty Group OMVS GID</label>
+        <abstract>OMVS GID for the Liberty RACF group — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>z/OS UNIX GID assigned to the Liberty RACF group OMVS segment.
+            Must be unique across the LPAR — verified in Phase 1a Check 2.</description>
+        <category>Liberty Groups</category>
+        <string/>
+    </variable>
+
+    <!-- Admin group — application administrators -->
+    <variable name="CYR_ADMIN_GROUP" scope="instance" visibility="public">
+        <label>Application Admin RACF Group</label>
+        <abstract>RACF group for CYR application administrators (e.g. CDIZADM)</abstract>
+        <description>Members of this group receive EJBROLE ADMIN role and APPL READ
+            access in later phases. Admins can also access all USER-protected endpoints.
+            Must not already exist in RACF.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>CYRZADM</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_ADMIN_GID" scope="instance" visibility="public">
+        <label>Application Admin Group OMVS GID</label>
+        <abstract>OMVS GID for the Admin RACF group — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>z/OS UNIX GID assigned to the Admin RACF group OMVS segment.
+            Must be unique across the LPAR — verified in Phase 1a Check 2.</description>
+        <category>Liberty Groups</category>
+        <string/>
+    </variable>
+
+    <!-- User group — regular application users -->
+    <variable name="CYR_USER_GROUP" scope="instance" visibility="public">
+        <label>Application User RACF Group</label>
+        <abstract>RACF group for regular CYR application users (e.g. CDIZUSR)</abstract>
+        <description>Members of this group receive EJBROLE USER role and APPL READ
+            access in later phases.
+            Must not already exist in RACF.</description>
+        <category>Liberty Groups</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>CYRZUSR</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_USER_GID" scope="instance" visibility="public">
+        <label>Application User Group OMVS GID</label>
+        <abstract>OMVS GID for the User RACF group — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>z/OS UNIX GID assigned to the User RACF group OMVS segment.
+            Must be unique across the LPAR — verified in Phase 1a Check 2.</description>
+        <category>Liberty Groups</category>
+        <string/>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — WSGUEST (Phase 1e/1f)                     -->
+    <!-- ================================================================= -->
+
+    <!-- WSGUEST exclusive group — must have no other members -->
+    <variable name="CYR_WSGUEST_GROUP" scope="instance" visibility="public">
+        <label>WSGUEST Exclusive RACF Group</label>
+        <abstract>Exclusive RACF group for the WSGUEST unauthenticated user (e.g. WSGUESTG)</abstract>
+        <description>Must have NO other members. Liberty maps all unauthenticated HTTP
+            requests to CYR_WSGUEST_USERID, and RACF uses this exclusive group to
+            limit access. Required when CLASSACT(APPL) is active. Must not already
+            exist in RACF.</description>
+        <category>Liberty WSGUEST</category>
+        <string>
+            <validationType>GROUP</validationType>
+            <default>WSGUESTG</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_WSGUEST_GID" scope="instance" visibility="public">
+        <label>WSGUEST Group OMVS GID</label>
+        <abstract>OMVS GID for the WSGUEST exclusive RACF group — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>z/OS UNIX GID assigned to the WSGUEST RACF group OMVS segment.
+            Must be unique across the LPAR — verified in Phase 1e Check 2.</description>
+        <category>Liberty WSGUEST</category>
+        <string/>
+    </variable>
+
+    <!-- WSGUEST user ID — unauthenticated Liberty requests -->
+    <variable name="CYR_WSGUEST_USERID" scope="instance" visibility="public">
+        <label>WSGUEST Unauthenticated User ID</label>
+        <abstract>RACF user ID for unauthenticated Liberty requests (e.g. WSGUEST)</abstract>
+        <description>IBM-mandatory when CLASSACT(APPL) is active. Liberty maps all
+            unauthenticated HTTP requests to this user ID. Must be NOPASSWORD,
+            NOOIDCARD, and RESTRICTED. Without a PERMIT to the APPL profile
+            (Phase 5) Liberty refuses all requests and ICH408I floods the log.
+            Must not already exist in RACF.</description>
+        <category>Liberty WSGUEST</category>
+        <string>
+            <validationType>USERID</validationType>
+            <default>WSGUEST</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_WSGUEST_UID" scope="instance" visibility="public">
+        <label>WSGUEST OMVS UID</label>
+        <abstract>z/OS UNIX UID for the WSGUEST user ID — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>Must be unique across the LPAR — verified in Phase 1e Check 2.</description>
+        <category>Liberty WSGUEST</category>
+        <string/>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — User IDs (Phase 1c/1d)                    -->
+    <!-- ================================================================= -->
+
+    <!-- Angel user ID — STC user for the Angel process -->
+    <variable name="CYR_ANGEL_USERID" scope="instance" visibility="public">
+        <label>Angel Process User ID</label>
+        <abstract>RACF user ID for the Angel started task (e.g. CDIUANG)</abstract>
+        <description>Non-interactive RACF user ID for the Angel process STC.
+            Created with NOPASSWORD — cannot be used for interactive logon.
+            DFLTGRP is set to CYR_ANGEL_GROUP which was created in Phase 1b.
+            Must not already exist in RACF.</description>
+        <category>Liberty User IDs</category>
+        <string>
+            <validationType>USERID</validationType>
+            <default>CYRUANG</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_ANGEL_UID" scope="instance" visibility="public">
+        <label>Angel OMVS UID</label>
+        <abstract>z/OS UNIX UID for the Angel user ID — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>Must be unique across the LPAR — verified in Phase 1c Check 2.</description>
+        <category>Liberty User IDs</category>
+        <string/>
+    </variable>
+
+    <!-- Liberty user ID — STC user for the Liberty server -->
+    <variable name="CYR_LIBERTY_USERID" scope="instance" visibility="public">
+        <label>Liberty Server User ID</label>
+        <abstract>RACF user ID for the Liberty started task (e.g. CDIULIB)</abstract>
+        <description>Non-interactive RACF user ID for the Liberty server STC.
+            Created with NOPASSWORD — cannot be used for interactive logon.
+            DFLTGRP is set to CYR_LIBERTY_GROUP which was created in Phase 1b.
+            Owns the RACF keyring created in a later phase.
+            Must not already exist in RACF.</description>
+        <category>Liberty User IDs</category>
+        <string>
+            <validationType>USERID</validationType>
+            <default>CYRULIB</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_LIBERTY_UID" scope="instance" visibility="public">
+        <label>Liberty OMVS UID</label>
+        <abstract>z/OS UNIX UID for the Liberty user ID — required if MANUAL mode, leave blank for AUTO</abstract>
+        <description>Must be unique across the LPAR — verified in Phase 1c Check 2.</description>
+        <category>Liberty User IDs</category>
+        <string/>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Phase 2 Started Tasks / SERVER           -->
+    <!-- ================================================================= -->
+
+    <!-- Angel STC — JES PROC name for the Angel started task -->
+    <variable name="CYR_ANGEL_STC" scope="instance" visibility="public">
+        <label>Angel Started Task Name</label>
+        <abstract>JES PROC name for the Angel started task (e.g. CYRZANG)</abstract>
+        <description>Drives RDEFINE STARTED CYR_ANGEL_STC.** and BBG.ANGEL.CYR_ANGEL_STC.
+            Angel is defined with TRUSTED(NO).
+            Must match the JES PROC name exactly (case insensitive on z/OS).</description>
+        <category>Started Tasks</category>
+        <string>
+            <default>CYRANG</default>
+        </string>
+    </variable>
+
+    <!-- Liberty STC — JES PROC name for the Liberty server -->
+    <variable name="CYR_LIBERTY_STC" scope="instance" visibility="public">
+        <label>Liberty Started Task Name</label>
+        <abstract>JES PROC name for the Liberty started task (e.g. CYRZLIB)</abstract>
+        <description>Drives RDEFINE STARTED CYR_LIBERTY_STC.**
+            Liberty is defined with TRUSTED(NO).
+            Must match the JES PROC name exactly.</description>
+        <category>Started Tasks</category>
+        <string>
+            <default>CYRLIB</default>
+        </string>
+    </variable>
+
+    <!-- SAF profile prefix — safCredentials profilePrefix from server.xml -->
+    <variable name="CYR_SAF_PREFIX" scope="instance" visibility="public">
+        <label>SAF Profile Prefix</label>
+        <abstract>Liberty safCredentials profilePrefix (e.g. CYRZLIB)</abstract>
+        <description>Must match the profilePrefix attribute in server.xml safCredentials element.
+            Drives BBG.SECPFX.CYR_SAF_PREFIX SERVER profile and will drive the APPL
+            profile and EJBROLE HLQ in later phases.</description>
+        <category>Started Tasks</category>
+        <string>
+            <default>CYRLIB</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Phase 3 APPL / EJBROLE                   -->
+    <!-- ================================================================= -->
+
+    <!-- Application name — middle segment of EJBROLE profiles -->
+    <variable name="CYR_APPL_NAME" scope="instance" visibility="public">
+        <label>Liberty Application Name</label>
+        <abstract>Liberty web application name — middle segment of EJBROLE profiles (e.g. CDIAPP)</abstract>
+        <description>Must match the name= attribute of the webApplication element in server.xml.
+            Used to build EJBROLE profiles: CYR_SAF_PREFIX.CYR_APPL_NAME.ADMIN and
+            CYR_SAF_PREFIX.CYR_APPL_NAME.USER.
+            EJBROLE profile names are ALL UPPERCASE — ensure server.xml includes
+            safRoleMapper toUpperCase="true".</description>
+        <category>Application Security</category>
+        <string>
+            <default>CDIAPP</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Phase 4 Keyring and Certificates         -->
+    <!-- ================================================================= -->
+
+    <!-- CA Option: EXISTING or CREATE -->
+    <variable name="CYR_CA_OPTION" scope="instance" visibility="public">
+        <label>Certificate Authority (CA) Option</label>
+        <abstract>Use existing CA or create a new CA</abstract>
+        <description>Choose EXISTING to use a CA certificate already defined in RACF CERTAUTH class,
+            or CREATE to generate a new internal Certificate Authority (CA) in CERTAUTH.</description>
+        <category>Keyring and Certificates</category>
+        <string valueMustBeChoice="true">
+            <choice>EXISTING</choice>
+            <choice>CREATE</choice>
+            <default>CREATE</default>
+        </string>
+    </variable>
+
+    <!-- CA Label in CERTAUTH -->
+    <variable name="CYR_CA_LABEL" scope="instance" visibility="public">
+        <label>CA Certificate Label</label>
+        <abstract>CA certificate label in RACF CERTAUTH (CREATE: new label, EXISTING: existing label)</abstract>
+        <description>RACF CERTAUTH certificate label used to sign Liberty certificates
+            and connected to the Liberty keyring with USAGE(CERTAUTH).
+            Case-sensitive on z/OS.</description>
+        <category>Keyring and Certificates</category>
+        <string/>
+    </variable>
+
+    <!-- Keyring Name -->
+    <variable name="CYR_KEYRING" scope="instance" visibility="public">
+        <label>Liberty RACF Keyring Name</label>
+        <abstract>Keyring name owned by Liberty user (e.g. CYRKLIB)</abstract>
+        <description>RACF keyring created for CYR_LIBERTY_USERID. Referenced in
+            server.xml keyStore element as safkeyring://CYR_LIBERTY_USERID/CYR_KEYRING.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>CYRKLIB</default>
+        </string>
+    </variable>
+
+    <!-- Key Storage Mode: SOFTWARE or HARDWARE -->
+    <variable name="CYR_KEY_STORAGE" scope="instance" visibility="public">
+        <label>Key Storage Mode</label>
+        <abstract>Storage mode for server certificate: SOFTWARE or HARDWARE</abstract>
+        <description>Select SOFTWARE for RACF software-managed keys (CYRZCert_key),
+            or HARDWARE for ICSF PKDS hardware-managed keys (CYRZCert_key).</description>
+        <category>Keyring and Certificates</category>
+        <string valueMustBeChoice="true">
+            <choice>SOFTWARE</choice>
+            <choice>HARDWARE</choice>
+            <default>SOFTWARE</default>
+        </string>
+    </variable>
+
+    <!-- Software Certificate Label -->
+    <variable name="CYR_CERT_LABEL_SW" scope="instance" visibility="public">
+        <label>Software Certificate Label (JWT &amp; TLS)</label>
+        <abstract>Label for software certificate used for JWT signing and HTTPS/TLS (e.g. CYRZCert_key)</abstract>
+        <description>Label for the software-backed certificate generated under CYR_LIBERTY_USERID.
+            Used for JWT token signing/verification (jwtBuilder/jwtConsumer/mpJwt via CYR_jwt_key_alias)
+            and HTTPS/TLS server handshakes.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>CYRZCert_key</default>
+        </string>
+    </variable>
+
+    <!-- Hardware Certificate Label -->
+    <variable name="CYR_CERT_LABEL_HW" scope="instance" visibility="public">
+        <label>Hardware Certificate Label (JWT &amp; TLS)</label>
+        <abstract>Label for hardware PKDS certificate used for JWT signing and HTTPS/TLS (e.g. CYRZCert_key)</abstract>
+        <description>Label for the hardware-backed PKDS certificate generated under CYR_LIBERTY_USERID.
+            Used for hardware-accelerated JWT token signing (CSNDDSG via PKDS) and HTTPS/TLS server handshakes.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>CYRZCert_key</default>
+        </string>
+    </variable>
+
+    <!-- Hardware PKDS Label -->
+    <variable name="CYR_CERT_PKDS" scope="instance" visibility="public">
+        <label>Hardware PKDS Label</label>
+        <abstract>ICSF PKDS record label (e.g. CYRULIB.CYRZCERT.PKDS01)</abstract>
+        <description>Label in ICSF PKDS dataset where the RSA private key token is stored.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>CYRULIB.CYRZCERT.PKDS01</default>
+        </string>
+    </variable>
+
+    <!-- Certificate Subject CN (Common Name / Hostname) -->
+    <variable name="CYR_CERT_CN" scope="instance" visibility="public">
+        <label>Certificate Common Name (CN)</label>
+        <abstract>Common Name / Hostname for certificate Subject DN (e.g. hostname.example.ibm.com)</abstract>
+        <description>FQDN or hostname of the LPAR used in the certificate Subject DN.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>hostname.example.ibm.com</default>
+        </string>
+    </variable>
+
+    <!-- SAN Domain — mixed-case (matches uppercase hostname entry) -->
+    <variable name="CYR_CERT_SAN_DOMAIN" scope="instance" visibility="public">
+        <label>Certificate SAN Domain (mixed-case)</label>
+        <abstract>Subject Alternative Name domain — mixed-case FQDN (e.g. hostname.example.ibm.com)</abstract>
+        <description>Mixed-case FQDN added to the certificate ALTNAME DOMAIN field.
+            Required by modern TLS clients that validate the SAN extension rather than CN.
+            Typically matches CYR_CERT_CN exactly. Include both mixed-case and lowercase
+            variants (CYR_CERT_SAN_DOMAIN_LC) to cover strict string-matching clients.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>hostname.example.ibm.com</default>
+        </string>
+    </variable>
+
+    <!-- SAN Domain — lowercase (covers strict case-sensitive TLS clients) -->
+    <variable name="CYR_CERT_SAN_DOMAIN_LC" scope="instance" visibility="public">
+        <label>Certificate SAN Domain (lowercase)</label>
+        <abstract>Subject Alternative Name domain — lowercase FQDN (e.g. hostname.example.ibm.com)</abstract>
+        <description>Lowercase FQDN added to the certificate ALTNAME DOMAIN field.
+            Some Java TLS stacks, browsers, and API clients compare the hostname
+            string exactly as typed. Including both mixed-case and lowercase variants
+            ensures connections succeed regardless of how the URL was entered.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>hostname.example.ibm.com</default>
+        </string>
+    </variable>
+
+    <!-- SAN IP — direct IP access validation -->
+    <variable name="CYR_CERT_SAN_IP" scope="instance" visibility="public">
+        <label>Certificate SAN IP Address</label>
+        <abstract>Subject Alternative Name IP address (e.g. 10.0.0.1)</abstract>
+        <description>IP address added to the certificate ALTNAME IP field.
+            Required when client applications connect to the Liberty HTTPS endpoint
+            directly via IP address rather than hostname. Without this, the TLS
+            handshake fails with a hostname mismatch error on direct IP connections.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>10.0.0.1</default>
+        </string>
+    </variable>
+
+    <!-- Certificate Subject OU (Organization Unit) -->
+    <variable name="CYR_CERT_OU" scope="instance" visibility="public">
+        <label>Certificate Organization (O)</label>
+        <abstract>Organization for certificate Subject DN (e.g. IBM)</abstract>
+        <description>Organization name in the certificate Subject DN.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>IBM</default>
+        </string>
+    </variable>
+
+    <!-- Certificate Subject Country (C) -->
+    <variable name="CYR_CERT_COUNTRY" scope="instance" visibility="public">
+        <label>Certificate Country Code (C)</label>
+        <abstract>2-letter Country Code (e.g. US)</abstract>
+        <description>Country code in the certificate Subject DN.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>US</default>
+        </string>
+    </variable>
+
+    <!-- Certificate Expiry Date (NOTAFTER) -->
+    <variable name="CYR_CERT_NOTAFTER" scope="instance" visibility="public">
+        <label>Certificate Not After Date</label>
+        <abstract>Certificate expiration date YYYY/MM/DD (e.g. 2027/09/25)</abstract>
+        <description>Expiration date for generated certificates. Must not exceed CA expiration date.</description>
+        <category>Keyring and Certificates</category>
+        <string>
+            <default>2027/09/25</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Phase 6 AES Password Key                 -->
+    <!-- ================================================================= -->
+
+    <!-- AES Key Label — Liberty zosPasswordEncryptionKey -->
+    <variable name="CYR_AES_LABEL" scope="instance" visibility="public">
+        <label>AES Password Key Label</label>
+        <abstract>RACF certificate label for the Liberty AES password encryption key (e.g. CYRZCert_aeskey)</abstract>
+        <description>Label for the certificate generated under CYR_LIBERTY_USERID
+            with KEYUSAGE(HANDSHAKE DATAENCRYPT). Used by Liberty zosPasswordEncryptionKey
+            feature to encrypt and decrypt DB2 passwords stored as {aes}... strings in server.env.
+            Connected to CYR_KEYRING with USAGE(PERSONAL). Must not already exist.</description>
+        <category>AES Password Key</category>
+        <string>
+            <default>CYRZCert_aeskey</default>
+        </string>
+    </variable>
+
+    <!-- WLP Home Directory — Liberty installation root for securityUtility encode -->
+    <variable name="CYR_WLP_HOME" scope="instance" visibility="public">
+        <label>Liberty WLP Home Directory</label>
+        <abstract>Path to the Liberty installation directory (e.g. /usr/lpp/liberty_zos/current)</abstract>
+        <description>Used to invoke securityUtility encode after Phase 6. Must point to the
+            Liberty installation root — the directory containing bin/securityUtility.
+            The IBM default is /usr/lpp/liberty_zos/current (maintained as a symlink by SMP/E).
+            Override if Liberty is installed at a non-standard path on your LPAR.</description>
+        <category>AES Password Key</category>
+        <string>
+            <default>/usr/lpp/liberty_zos/current</default>
+        </string>
+    </variable>
+
+    <!-- AES Hardware PKDS Label (used when CYR_KEY_STORAGE=HARDWARE) -->
+    <variable name="CYR_AES_PKDS" scope="instance" visibility="public">
+        <label>AES Hardware PKDS Label</label>
+        <abstract>ICSF PKDS record label for AES password key (e.g. CYRULIB.CYRZAES.PKDS01)</abstract>
+        <description>Label in ICSF PKDS dataset where the RSA private key token for the AES password key is stored.
+            Used only when CYR_KEY_STORAGE=HARDWARE.</description>
+        <category>AES Password Key</category>
+        <string>
+            <default>CYRULIB.CYRZAES.PKDS01</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Variable declarations — Phase 7 End User Onboarding              -->
+    <!-- ================================================================= -->
+
+    <!-- Admin end user ID -->
+    <variable name="CYR_ADMIN_USERID" scope="instance" visibility="public">
+        <label>Admin End User ID</label>
+        <abstract>RACF user ID to connect to the Liberty admin group (e.g. USER1)</abstract>
+        <description>Existing RACF user ID to connect to CYR_ADMIN_GROUP (CYRADM).
+            Members of this group receive the EJBROLE ADMIN role and can access
+            all admin and user protected endpoints. Must already exist in RACF.
+            This workflow connects the user - it does not create them.</description>
+        <category>End User Onboarding</category>
+        <string>
+            <validationType>USERID</validationType>
+            <default>USER1</default>
+        </string>
+    </variable>
+
+    <!-- App end user ID -->
+    <variable name="CYR_APP_USERID" scope="instance" visibility="public">
+        <label>App End User ID</label>
+        <abstract>RACF user ID to connect to the Liberty user group (e.g. USER5)</abstract>
+        <description>Existing RACF user ID to connect to CYR_USER_GROUP (CYRUSR).
+            Members of this group receive the EJBROLE USER role and can access
+            user-protected endpoints. Must already exist in RACF.
+            This workflow connects the user - it does not create them.</description>
+        <category>End User Onboarding</category>
+        <string>
+            <validationType>USERID</validationType>
+            <default>USER5</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  atCreate prompts                                                   -->
+    <!-- ================================================================= -->
+
+    <!-- OMVS Mode and home directory -->
+    <atCreate name="CYR_OMVS_MODE"         scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_HOME_PARENT_DIR"   scope="instance" prompt="true" required="false"/>
+
+    <!-- Groups -->
+    <atCreate name="CYR_SUPGROUP"       scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_ANGEL_GROUP"    scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_ANGEL_GID"      scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_LIBERTY_GROUP"  scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_LIBERTY_GID"    scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_ADMIN_GROUP"    scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_ADMIN_GID"      scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_USER_GROUP"     scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_USER_GID"       scope="instance" prompt="true" required="false"/>
+
+    <!-- User IDs -->
+    <atCreate name="CYR_ANGEL_USERID"   scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_ANGEL_UID"      scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_LIBERTY_USERID" scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_LIBERTY_UID"    scope="instance" prompt="true" required="false"/>
+
+    <!-- WSGUEST -->
+    <atCreate name="CYR_WSGUEST_GROUP"  scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_WSGUEST_GID"    scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_WSGUEST_USERID" scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_WSGUEST_UID"    scope="instance" prompt="true" required="false"/>
+
+    <!-- Started Tasks / SERVER -->
+    <atCreate name="CYR_ANGEL_STC"   scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_LIBERTY_STC" scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_SAF_PREFIX"  scope="instance" prompt="true" required="true"/>
+
+    <!-- APPL / EJBROLE -->
+    <atCreate name="CYR_APPL_NAME"   scope="instance" prompt="true" required="true"/>
+
+    <!-- Keyring and Certificates -->
+    <atCreate name="CYR_CA_OPTION"      scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CA_LABEL"       scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_KEYRING"        scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_KEY_STORAGE"    scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_LABEL_SW"  scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_LABEL_HW"  scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_PKDS"      scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_CN"           scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_SAN_DOMAIN"   scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_SAN_DOMAIN_LC" scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_SAN_IP"       scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_OU"           scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_COUNTRY"   scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_CERT_NOTAFTER"  scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_WLP_HOME"       scope="instance" prompt="true" required="false"/>
+    <atCreate name="CYR_AES_LABEL"      scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_AES_PKDS"       scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_ADMIN_USERID"   scope="instance" prompt="true" required="true"/>
+    <atCreate name="CYR_APP_USERID"     scope="instance" prompt="true" required="true"/>
