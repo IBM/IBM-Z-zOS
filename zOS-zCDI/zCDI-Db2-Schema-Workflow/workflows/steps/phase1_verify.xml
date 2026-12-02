@@ -1,0 +1,214 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* zCDI Db2 Schema Provisioning - Phase 1: Pre-flight Verification            */
+/* File: steps/phase1_verify.xml                                              */
+/*                                                                            */
+/* Included into setupZcdiDb2.xml via XML entity reference.                   */
+/* Read-only: nothing in Db2 is changed in this phase.                        */
+/*                                                                            */
+/*   1a captureDb2Group       : JCL  - -DISPLAY GROUP to a USS work file      */
+/*   1b checkDb2Version       : script - Db2 ACTIVE and V13 or higher         */
+/*   1c checkLibraries        : script - SDSNLOAD, RUNLIB/DSNTEP2, SQL members*/
+/*   1d queryExistingObjects  : JCL  - count objects under the IDM schema     */
+/*   1e guardNotProvisioned   : script - fail if schema already has objects   */
+/******************************************************************************/
+-->
+    <step name="phase1_Verify">
+        <title>Phase 1 - Pre-flight Verification (read-only)</title>
+        <description>Confirms that Db2 is active at V13 or higher, that every library and SQL
+            member needed is present, and that the target schema is still empty. No SQL
+            that changes Db2 runs in this phase. If any step fails, fix the reported
+            problem and re-run that step.</description>
+
+        <step name="captureDb2Group" optional="false">
+            <title>Phase 1a: Capture Db2 group status</title>
+            <description>Issues -DISPLAY GROUP against subsystem ${instance-CYR_DB2_SUBSYSTEM}
+                and saves the output to a work file for Phase 1b. Read-only.</description>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"  scope="instance" noPromptIfSet="true"  required="false"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                The user running this step needs authority to issue Db2 commands through the DSN
+                command processor, and READ access to ${instance-CYR_DB2_HLQ}.SDSNLOAD.<br/><br/>
+                This step submits a batch job. It runs <b>-DISPLAY GROUP</b> against
+                <b>${instance-CYR_DB2_SUBSYSTEM}</b> and writes the output to a work file in
+                ${instance-CYR_DB2_TEMP_DIR}. Phase 1b reads and then deletes that file.<br/><br/>
+                <b>Expected result:</b> job ends with RC=0.<br/><br/>
+                <b>If it fails:</b><br/>
+                - Confirm the subsystem is started: <code>/D A,${instance-CYR_DB2_SUBSYSTEM}</code><br/>
+                - Confirm ${instance-CYR_DB2_HLQ}.SDSNLOAD exists and is readable.<br/>
+                - Review SYSTSPRT and SYSPRINT for the job in SDSF (=S.ST).
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <fileTemplate substitution="true">jcl/capture-db2-group.jcl</fileTemplate>
+                <submitAs maxRc="0">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="checkDb2Version" optional="false">
+            <title>Phase 1b: Verify Db2 is active at V13 or higher</title>
+            <description>Reads the Phase 1a output and fails unless ${instance-CYR_DB2_SUBSYSTEM}
+                is ACTIVE at Db2 V13 or higher. The work file is deleted afterwards.</description>
+            <prereqStep name="captureDb2Group"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"  scope="instance" noPromptIfSet="true" required="false"/>
+
+            <instructions substitution="true"><p>
+                Runs <b>check_db2_version.sh</b>. It looks for the ACTIVE member row of
+                <b>${instance-CYR_DB2_SUBSYSTEM}</b> in the Phase 1a output and reads the
+                3-digit LVL value (for example 131 = Db2 V13 R1). The step fails if the
+                subsystem is not ACTIVE or the version is below 13.<br/><br/>
+                <b>If it fails:</b> the output explains which case occurred. Start Db2 or upgrade it,
+                then re-run <b>Phase 1a</b> and this step. Phase 1a must be re-run because this
+                step deletes the work file.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/check_db2_version.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 Db2 version check complete</successPattern>
+                <failedPattern>DB2-VERSION-CHECK-FAILED</failedPattern>
+                <failedPattern>DB2-NOT-ACTIVE</failedPattern>
+                <failedPattern>DB2-VERSION-TOO-LOW</failedPattern>
+            </template>
+        </step>
+
+        <step name="checkLibraries" optional="false">
+            <title>Phase 1c: Verify libraries and SQL members</title>
+            <description>Confirms SDSNLOAD, RUNLIB (with DSNTEP2) and the SQL library exist, and
+                that all 8 mandatory SQL members are present in ${instance-CYR_SQL_PDS}.
+                Read-only.</description>
+            <prereqStep name="checkDb2Version"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_HLQ"    scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_SQL_PDS"    scope="instance" noPromptIfSet="false" required="true"/>
+
+            <instructions substitution="true"><p>
+                Runs <b>check_parmlib.sh</b>. All checks run and are reported together:<br/><br/>
+                [1] ${instance-CYR_DB2_HLQ}.SDSNLOAD exists<br/>
+                [2] ${instance-CYR_DB2_RUNLIB} exists and contains member DSNTEP2<br/>
+                [3] ${instance-CYR_SQL_PDS} exists and is a partitioned dataset<br/>
+                [4] Mandatory members, in execution order: CYRIDMIN, CYRIDMDT, CYRCFGIN, CYRCFGDT,
+                CYRPROCS, CYRIDMVW, CYRSTGIN, CYRSTGDT<br/><br/>
+                <b>If it fails:</b> upload the missing members from the zCDI product SAMPLIB to
+                ${instance-CYR_SQL_PDS}, or correct the dataset names, then re-run this step.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/check_parmlib.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 library check complete</successPattern>
+                <failedPattern>LIBRARY-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="queryExistingObjects" optional="false">
+            <title>Phase 1d: Count existing objects in schema ${instance-CYR_DB2_IDM_SCHEMA}</title>
+            <description>Read-only catalog query that counts tables, views and MQTs owned by
+                ${instance-CYR_DB2_IDM_SCHEMA} on ${instance-CYR_DB2_SUBSYSTEM}. Phase 1e
+                evaluates the result.</description>
+            <prereqStep name="checkLibraries"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_IDM_SCHEMA" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"   scope="instance" noPromptIfSet="true" required="false"/>
+
+            <instructions substitution="true"><p>
+                Submits a batch job that runs one <b>SELECT COUNT(*)</b> against SYSIBM.SYSTABLES
+                for creator <b>${instance-CYR_DB2_IDM_SCHEMA}</b>. Nothing is changed.<br/><br/>
+                <b>Expected result:</b> job ends with RC=0.<br/>
+                The result is read and the work file deleted by Phase 1e.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <fileTemplate substitution="true">jcl/count-idm-objects.jcl</fileTemplate>
+                <submitAs maxRc="0">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="guardNotProvisioned" optional="false">
+            <title>Phase 1e: Confirm schema ${instance-CYR_DB2_IDM_SCHEMA} is empty</title>
+            <description>Fails if ${instance-CYR_DB2_IDM_SCHEMA} already owns tables, views or MQTs on
+                ${instance-CYR_DB2_SUBSYSTEM}, so a second run cannot fail part-way through
+                the SQL chain.</description>
+            <prereqStep name="queryExistingObjects"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_IDM_SCHEMA" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_TEMP_DIR"   scope="instance" noPromptIfSet="true" required="false"/>
+
+            <instructions substitution="true"><p>
+                Runs <b>guard_not_provisioned.sh</b>.<br/><br/>
+                <b>Count = 0:</b> the step passes and Phase 2 can start.<br/>
+                <b>Count above 0:</b> the step fails with SCHEMA-ALREADY-PROVISIONED.<br/>
+                - Completed earlier install: nothing more to do. Go to Phase 3.<br/>
+                - Failed earlier run: clean up the partly created objects, then re-run Phase 1d,
+                1e and Phase 2.<br/><br/>
+                This step deletes the Phase 1d work file. To re-run it, re-run Phase 1d first.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/guard_not_provisioned.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 schema guard complete</successPattern>
+                <failedPattern>SCHEMA-ALREADY-PROVISIONED</failedPattern>
+                <failedPattern>SCHEMA-GUARD-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase1_Verify -->

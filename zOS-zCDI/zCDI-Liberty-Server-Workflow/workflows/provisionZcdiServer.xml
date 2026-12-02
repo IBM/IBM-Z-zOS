@@ -1,0 +1,92 @@
+<?xml version="1.0" encoding="UTF-8"?>
+
+<!-- Declare external entity files for variables and modular step definitions -->
+<!DOCTYPE workflow [
+    <!ENTITY variables SYSTEM "variable_imports.xml">
+    <!ENTITY step_verify_prereqs SYSTEM "steps/step_verify_prereqs.xml">
+    <!ENTITY step_create_symlinks SYSTEM "steps/step_create_symlinks.xml">
+    <!ENTITY step_provision_datareceiver SYSTEM "steps/step_provision_datareceiver.xml">
+    <!ENTITY step_generate_configs SYSTEM "steps/step_generate_configs.xml">
+    <!ENTITY step_configure_db2    SYSTEM "steps/step_configure_db2.xml">
+    <!ENTITY step_deploy_proclib SYSTEM "steps/step_deploy_proclib.xml">
+    <!ENTITY step_start_and_verify SYSTEM "steps/step_start_and_verify.xml">
+]>
+
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<workflow xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:noNamespaceSchemaLocation="/usr/lpp/zosmf/workflow/schemas/workflow_v1.xsd">
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- zCDI Liberty Server Provisioning Workflow Metadata                   -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <workflowInfo>
+        <workflowID>zcdi_server_provision_v6</workflowID>
+        <workflowDescription>Provision IBM Z Crypto Discovery and Inventory (zCDI) WebSphere Liberty Server</workflowDescription>
+        <workflowVersion>1.6.0</workflowVersion>
+        <vendor>IBM</vendor>
+        <Provisioning>
+            <productID>5655-CYR</productID>
+            <productName>zCDI</productName>
+            <productVersion>V1R1+</productVersion>
+            <softwareType>zcdiserver</softwareType>
+        </Provisioning>
+    </workflowInfo>
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Variable Definitions                                                                          -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &variables;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 1: Pre-requisite Verification                                   -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_verify_prereqs;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 2: Liberty Server Directory Setup & Symbolic Links              -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_create_symlinks;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 3: CDP Data Receiver Instance Provisioning & Symlinks           -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_provision_datareceiver;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 4a: Configuration Generation (bootstrap.properties & server.env)-->
+    <!--           DB2 fields written as PLACEHOLDER — patched in Step 4b     -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_generate_configs;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 4b: Configure DB2 Connection + Encode DB2 Password              -->
+    <!--           java.security now exists — run securityUtility encode here -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_configure_db2;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 5: MVS Started Task Procedure Deployment (PROCLIB)              -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_deploy_proclib;
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 6: Server Startup & Health Verification                         -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    &step_start_and_verify;
+
+</workflow>

@@ -1,0 +1,223 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* zCDI Db2 Schema Provisioning - Variable Declarations                       */
+/* File: variable_imports.xml                                                 */
+/*                                                                            */
+/* Included into setupZcdiDb2.xml via XML entity reference.                  */
+/*                                                                            */
+/* Naming: UPPERCASE CYR_DB2_ prefix (same family as the RACF workflow).      */
+/*                                                                            */
+/* Sections:                                                                  */
+/*   1. Db2 subsystem and libraries                                           */
+/*   2. SQL member library (PARMLIB)                                          */
+/*   3. Schema validation                                                     */
+/*   4. Persona role bindings (separation of duties)                          */
+/******************************************************************************/
+-->
+
+    <!-- ================================================================= -->
+    <!--  Section 1: Db2 subsystem and libraries                            -->
+    <!-- ================================================================= -->
+
+    <variable name="CYR_DB2_SUBSYSTEM" scope="instance" visibility="public">
+        <label>Db2 Subsystem ID (SSID)</label>
+        <abstract>4-character Db2 for z/OS subsystem ID</abstract>
+        <description>The Db2 subsystem that receives all DDL and DML. It must be active and
+            at Db2 V13 or higher. This is verified in Phase 1 before any SQL runs.
+            Example: DBD1.</description>
+        <category>Db2 Configuration</category>
+        <string>
+            <regularExpression>^[A-Z0-9@#$]{4}$</regularExpression>
+            <default>DBD1</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_HLQ" scope="instance" visibility="public">
+        <label>Db2 Product Library HLQ</label>
+        <abstract>High-level qualifier of the Db2 product datasets (without trailing dot)</abstract>
+        <description>Used to locate the Db2 load library as HLQ.SDSNLOAD.
+            Example: DSN.V13R1M0 resolves to DSN.V13R1M0.SDSNLOAD.</description>
+        <category>Db2 Configuration</category>
+        <string>
+            <validationType>DSNAME</validationType>
+            <default>DSN.V13R1M0</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_RUNLIB" scope="instance" visibility="public">
+        <label>Db2 RUNLIB.LOAD Dataset</label>
+        <abstract>Fully qualified RUNLIB.LOAD dataset containing DSNTEP2</abstract>
+        <description>The Db2 RUNLIB.LOAD dataset that holds the DSNTEP2 program. It is set
+            during Db2 installation and usually has a different HLQ from the product libraries.
+            Example: DSN132.RUNLIB.LOAD.</description>
+        <category>Db2 Configuration</category>
+        <string>
+            <validationType>DSNAME</validationType>
+            <default>DSN132.RUNLIB.LOAD</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_PLAN" scope="instance" visibility="public">
+        <label>DSNTEP2 Plan Name</label>
+        <abstract>Db2 plan bound for DSNTEP2 (DSNTEP13 for Db2 V13)</abstract>
+        <description>The plan used on RUN PROGRAM(DSNTEP2) PLAN(...). The standard plan for
+            Db2 V13 is DSNTEP13, bound during Db2 installation. Change it only if your
+            site binds DSNTEP2 under a different plan name.</description>
+        <category>Db2 Configuration</category>
+        <string>
+            <minLength>1</minLength>
+            <maxLength>8</maxLength>
+            <default>DSNTEP13</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_TEMP_DIR" scope="instance" visibility="private">
+        <label>Temporary Directory</label>
+        <abstract>USS directory for short-lived workflow work files</abstract>
+        <description>Work files are named zosmf-workflowKey.* and are deleted by the step that
+            consumes them. Files are created readable by the job owner only.</description>
+        <category>Db2 Configuration</category>
+        <string>
+            <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+            <default>/tmp</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Section 2: SQL member library                                     -->
+    <!-- ================================================================= -->
+
+    <variable name="CYR_SQL_PDS" scope="instance" visibility="public">
+        <label>SQL Member Library (PDS/PDSE)</label>
+        <abstract>PDS/PDSE holding the zCDI SQL members (CYRIDMIN ... CYRSTGDT)</abstract>
+        <description>The zCDI SAMPLIB/PARMLIB dataset shipped with the product. All eight
+            mandatory SQL members must exist before provisioning starts. Phase 1 verifies each
+            member. Do not edit members while the workflow is running.
+            Do not point this at a system PROCLIB unless the SQL members were copied there.</description>
+        <category>SQL Library</category>
+        <string>
+            <validationType>DSNAME</validationType>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Section 3: Db2 Storage Defaults (symbolic, used in DDL members)  -->
+    <!-- ================================================================= -->
+
+    <variable name="CYR_DB2_STOGROUP" scope="instance" visibility="public">
+        <label>Db2 Storage Group</label>
+        <abstract>STOGROUP name used in CREATE TABLESPACE statements</abstract>
+        <description>The Db2 storage group that owns the VSAM data sets for the zCDI table
+            spaces. Must exist in the target subsystem before provisioning starts.
+            Example: SYSDEFLT.</description>
+        <category>Db2 Storage Defaults</category>
+        <string>
+            <minLength>1</minLength>
+            <maxLength>8</maxLength>
+            <default>SYSDEFLT</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_BUFFERPOOL" scope="instance" visibility="public">
+        <label>Db2 Buffer Pool</label>
+        <abstract>Buffer pool name used in CREATE TABLESPACE statements</abstract>
+        <description>The 16 KB buffer pool assigned to the zCDI table spaces. The IBM-supplied
+            default is BP16K0, which exists on every Db2 for z/OS system. Change this only if
+            your site uses a different 16 KB buffer pool name. Must be active on the target
+            subsystem before provisioning starts.</description>
+        <category>Db2 Storage Defaults</category>
+        <string>
+            <minLength>2</minLength>
+            <maxLength>8</maxLength>
+            <default>BP16K0</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_DSSIZE" scope="instance" visibility="public">
+        <label>Db2 Table Space DSSIZE (standard)</label>
+        <abstract>DSSIZE for standard zCDI table spaces (used as &amp;DSSIZE. in CYRIDMIN)</abstract>
+        <description>Maximum VSAM data set size per partition for standard and CLOB-bearing
+            table spaces (IDMSPOL). Valid values: 1G 2G 4G 8G 16G 32G 64G.
+            Use 4G for most installations.</description>
+        <category>Db2 Storage Defaults</category>
+        <string>
+            <regularExpression>^(1|2|4|8|16|32|64)G$</regularExpression>
+            <default>4G</default>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_DSSIZEX" scope="instance" visibility="public">
+        <label>Db2 Table Space DSSIZE (extended / high-volume)</label>
+        <abstract>DSSIZE for high-volume partitioned table spaces (used as &amp;DSSIZEX. in CYRIDMIN)</abstract>
+        <description>Maximum VSAM data set size per partition for the 8 high-volume partitioned
+            table spaces (IDMTASKR IDMUOW IDMCUSG IDMNUSG IDMSPEVL IDMCPEVL IDMNPEVL IDMNPEV2),
+            each defined with MAXPARTITIONS 10. Valid values: 1G 2G 4G 8G 16G 32G 64G.
+            Use 64G for most installations (these table spaces grow with usage data and
+            are never purged automatically).</description>
+        <category>Db2 Storage Defaults</category>
+        <string>
+            <regularExpression>^(1|2|4|8|16|32|64)G$</regularExpression>
+            <default>64G</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Section 4: Schema validation                                      -->
+    <!-- ================================================================= -->
+
+    <variable name="CYR_DB2_IDM_SCHEMA" scope="instance" visibility="public">
+        <label>IDM Schema (Creator) Name</label>
+        <abstract>Creator/schema that the SQL members create objects under</abstract>
+        <description>Used by the pre-flight guard (Phase 1c) to confirm the target is not already
+            provisioned, and by the post-provisioning check (Phase 3a) to confirm objects exist.
+            Must match CYR_idm_schema in the Liberty provisioning workflow. Default: IDM.</description>
+        <category>Schema Validation</category>
+        <string>
+            <regularExpression>^[A-Z][A-Z0-9_@#$]{0,127}$</regularExpression>
+            <default>IDM</default>
+        </string>
+    </variable>
+
+    <!-- ================================================================= -->
+    <!--  Section 5: Persona role bindings (separation of duties)           -->
+    <!--  Leave empty to run every step as the workflow owner.              -->
+    <!-- ================================================================= -->
+
+    <variable name="CYR_DB2_ADMIN" scope="instance" visibility="public">
+        <label>Db2 Administrator</label>
+        <abstract>User ID that runs the verification and SQL steps</abstract>
+        <description>User ID with Db2 authority (SYSADM or equivalent) to create databases, table
+            spaces, tables, indexes, stored procedures and views. Also needs TSO access and READ
+            access to the SQL member library. Empty means the workflow owner.</description>
+        <category>Workflow Personas</category>
+        <string>
+            <validationType>USERID</validationType>
+        </string>
+    </variable>
+
+    <variable name="CYR_DB2_APPROVER" scope="instance" visibility="public">
+        <label>Db2 Administrator Approver</label>
+        <abstract>Approver(s) for the Db2 steps</abstract>
+        <description>One or more space-separated user IDs that approve the Db2 steps.
+            Empty means no approver.</description>
+        <category>Workflow Personas</category>
+        <string>
+            <regularExpression>^[0-9a-zA-Z$#@ ]*$</regularExpression>
+        </string>
+    </variable>

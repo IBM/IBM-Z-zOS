@@ -1,0 +1,97 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 5: ICSF CSFSERV Permits                   */
+/* File: steps/phase5_icsf.xml                                                */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   5a setupIcsf : Storage mode gate + pre-flight + CSFSERV permits (merged)*/
+/******************************************************************************/
+-->
+    <step name="phase5_ICSF">
+        <title>Phase 5 - ICSF: CSFSERV Permits for Liberty and Angel</title>
+        <description>Grants Liberty and Angel user IDs READ access to the
+            required ICSF CSFSERV profiles for hardware crypto operations (JWT token signing
+            and TLS) and PKDS key management. Only applicable when CYR_KEY_STORAGE is
+            HARDWARE. SOFTWARE mode is detected in Part 1 and the
+            step completes immediately as not required.</description>
+
+        <step name="setupIcsf" optional="false">
+            <title>Phase 5a: Verify and Grant ICSF CSFSERV Permits</title>
+            <description>Gates on CYR_KEY_STORAGE. If SOFTWARE, completes immediately —
+                no ICSF permits needed. If HARDWARE, runs pre-flight checks then
+                grants PERMIT READ on all required CSFSERV profiles in a single step.
+                Does not create or modify any CSFSERV profile — only adds access list
+                entries to existing IBM ICSF system profiles. If any CSFSERV profiles
+                are missing, the step fails with ICSF-PROFILE-NOT-FOUND and prints the
+                exact RDEFINE CSFSERV command for each missing profile.</description>
+
+            <prereqStep name="setupCert"/>
+
+            <variableValue name="CYR_KEY_STORAGE"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_USERID"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_USERID" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_GROUP"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"  scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                CSFSERV class must be active (SETROPTS CLASSACT(CSFSERV)).<br/><br/>
+                This step runs <b>setup_icsf.sh</b> which handles pre-flight and permits in one operation.<br/><br/>
+                <b>Storage Mode: ${instance-CYR_KEY_STORAGE}</b><br/><br/>
+                <b>If SOFTWARE:</b> ICSF permits not required. Step completes immediately with no RACF changes.<br/><br/>
+                <b>If HARDWARE:</b><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any PERMIT):</b><br/>
+                Check 2: The following IBM ICSF system profiles must ALL exist in the CSFSERV class:<br/>
+                  CSFRNGL, CSFOWH, CSFPKI, CSFIQF, CSFPKG, CSFDSV, CSFDSG, CSFPKX<br/><br/>
+                <b>If any CSFSERV profiles are missing — ICSF-PROFILE-NOT-FOUND:</b><br/>
+                These are IBM ICSF system profiles — not created by this workflow.<br/>
+                The step output prints the exact ready-to-run TSO command for each missing profile.<br/>
+                A RACF SPECIAL user must run for each missing profile, then re-run this step:<br/>
+                  tsocmd "RDEFINE CSFSERV &lt;missing-profile&gt; UACC(NONE)"<br/>
+                  tsocmd "SETROPTS RACLIST(CSFSERV) REFRESH"<br/><br/>
+                If you do not have RACF SPECIAL authority, copy the commands from the step output
+                and provide them to your ICSF or RACF administrator.<br/><br/>
+                Check 3: User IDs must exist: ${instance-CYR_ANGEL_USERID}, ${instance-CYR_LIBERTY_USERID}<br/>
+                Check 4: Groups must exist: ${instance-CYR_ANGEL_GROUP}, ${instance-CYR_LIBERTY_GROUP}<br/><br/>
+                <b>Part 2 — Permits (only runs if ALL checks pass):</b><br/>
+                Step A: PERMIT CSFRNGL for all 4 IDs (Liberty+Angel user and group).<br/>
+                Step B: PERMIT CSFOWH/CSFPKI/CSFIQF/CSFPKG/CSFDSV/CSFDSG/CSFPKX for Liberty user+group only.<br/>
+                Step C: SETROPTS RACLIST(CSFSERV) REFRESH.<br/>
+                <b>Note:</b> This workflow never creates CSFSERV profiles — they are IBM ICSF system profiles.
+                Only PERMITs are added to existing profiles.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_icsf.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 5 ICSF complete</successPattern>
+                <failedPattern>ICSF-PROFILE-NOT-FOUND</failedPattern>
+                <failedPattern>ICSF-USER-NOT-FOUND</failedPattern>
+                <failedPattern>ICSF-GROUP-NOT-FOUND</failedPattern>
+                <failedPattern>ICSF-PERMIT-FAILED</failedPattern>
+                <failedPattern>ICSF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase5_ICSF -->

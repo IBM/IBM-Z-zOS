@@ -1,0 +1,877 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Licensed Materials - Property of IBM                             -->
+<!-- 5650-ZOS                                                         -->
+<!-- Copyright IBM Corp. 2013, 2021                                   -->
+<!--                                                                  -->
+<!-- Status = HSMA257                                                 -->
+
+<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema"> 
+
+	<!-- Main workflow definition.  The workflow has 4 possible sections:
+			o - Mandatory workflow info section
+			o - Optional "manifest" of translated text files.
+			o - Optional variable definitions.
+			o - One or more steps, which define the workflow.
+	-->
+  
+	<xs:element name="workflow">
+		<xs:complexType> 
+			<xs:sequence>
+				<xs:element name="autoTakeOwnership" type="workflowBooleanType" default="false" minOccurs="0" maxOccurs="1"/>
+				<xs:element name ="workflowSettingInfo" type="workflowSettingInfoType" minOccurs="0" maxOccurs="1"/>
+				<xs:element name="workflowInfo" type="workflowInfoType"/>
+				<xs:element name="exportDocMeta" type="exportDocMetaType" minOccurs="0" maxOccurs="1"/>
+				<xs:element name="translatedTextFiles" type="textFileType" minOccurs="0">
+					<xs:unique name="uniqueBundle">
+						<xs:selector xpath="bundle"/>
+						<xs:field xpath="@name"/>
+					</xs:unique>
+				</xs:element>
+				<xs:element name="variable" type="variableType" minOccurs="0" maxOccurs="1500"/>
+				<xs:element name="atCreate" type="atCreateType" minOccurs="0" maxOccurs="1500"/>
+				<xs:element name="categoryEvents" type="categoryEventsType" minOccurs="0" maxOccurs="1"/>
+				<xs:element name="feedbackItem" type="feedbackItemType" minOccurs="0" maxOccurs="100"/>
+				<xs:element name="step" type="stepType" maxOccurs="unbounded">
+					<xs:unique name="uniqueVariableValue">
+						<xs:selector xpath="variableValue"/>
+						<xs:field xpath="@name"/>
+						<xs:field xpath="@scope"/>
+					</xs:unique>
+					<xs:unique name="uniqueSetVariable">
+						<xs:selector xpath="setVariable"/>
+						<xs:field xpath="@name"/>
+						<xs:field xpath="@scope"/>
+					</xs:unique>
+				</xs:element>
+				<xs:element name="preserveOptions" type="preserveOptionsType" minOccurs="0">
+					<xs:unique name="uniqueUpgradeVersion">
+						<xs:selector xpath="version"/>
+						<xs:field xpath="@value"/>
+					</xs:unique>
+				</xs:element>
+			</xs:sequence>
+		</xs:complexType>
+
+		<xs:unique name="uniqueVariable">
+			<xs:selector xpath="variable"/>
+			<xs:field xpath="@name"/>
+			<xs:field xpath="@scope"/>
+		</xs:unique>
+
+		<xs:unique name="uniqueAtCreate">
+			<xs:selector xpath="atCreate"/>
+			<xs:field xpath="@name"/>
+			<xs:field xpath="@scope"/>
+		</xs:unique>
+
+		<xs:keyref name="atCreateVariable" refer="uniqueVariable">
+			<xs:selector xpath=".//atCreate"/>
+			<xs:field xpath="@name"/>
+			<xs:field xpath="@scope"/>
+		</xs:keyref>
+
+		<xs:keyref name="definedVariable" refer="uniqueVariable">
+			<xs:selector xpath=".//variableValue"/>
+			<xs:field xpath="@name"/>
+			<xs:field xpath="@scope"/>
+		</xs:keyref>
+		
+		<xs:keyref name="setVariableVariable" refer="uniqueVariable">
+			<xs:selector xpath=".//setVariable"/>
+			<xs:field xpath="@name"/>
+			<xs:field xpath="@scope"/>
+		</xs:keyref>
+		
+		<xs:unique name="uniqueFeedbackItem">
+			<xs:selector xpath="feedbackItem"/>
+			<xs:field xpath="@name"/>
+		</xs:unique>
+
+		<xs:keyref name="definedFeedbackItem" refer="uniqueFeedbackItem">
+			<xs:selector xpath=".//feedback"/>
+			<xs:field xpath="@name"/>
+		</xs:keyref>
+
+		<xs:unique name="uniqueStep">
+			<xs:selector xpath=".//step"/>
+			<xs:field xpath="@name"/>
+		</xs:unique>
+
+		<xs:keyref name="definedStep" refer="uniqueStep">
+			<xs:selector xpath=".//prereqStep"/>
+			<xs:field xpath="@name"/>
+		</xs:keyref>
+	</xs:element>
+
+	<xs:complexType name="preserveOptionsType">
+		<xs:sequence>
+			<xs:element name="version" type="preserveVersionType" minOccurs="1" maxOccurs="unbounded"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="workflowSettingInfoType">	
+		<xs:sequence>
+			<xs:element name="variablesSetting" type="variablesSettingType" minOccurs="0" maxOccurs="1"/>
+			<xs:element name="globalVariableGroup" type="globalVariableGroupType" minOccurs="0" maxOccurs="1"/>									
+		</xs:sequence>			
+	</xs:complexType>
+	
+	<xs:complexType name="variablesSettingType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="isInstanceVariableWithoutPrefix" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+	
+	<xs:complexType name="globalVariableGroupType">
+		<xs:complexContent>
+			<xs:extension base="emptyType">
+				<xs:attribute name="name" type="groupName" use="required"/>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+	
+	<xs:simpleType name="groupName">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="[a-zA-Z][a-zA-Z0-9\-_]*"/>
+		</xs:restriction>
+	</xs:simpleType>
+	
+	<xs:complexType name="preserveVersionType">
+		<xs:sequence>
+			<xs:element name="variableSet" type="variableSetType" minOccurs="0"/>
+			<xs:element name="stepSet" type="stepSetType" minOccurs="0"/>
+			<xs:element name="workflowHistory" type="workflowHistoryAndNotesType" minOccurs="0"/>
+			<xs:element name="workflowNotes" type="workflowHistoryAndNotesType" minOccurs="0"/>
+			<xs:element name="upgradeNotes" type="NonNull1KString" minOccurs="0"/>
+		</xs:sequence>
+		<xs:attribute name="value" type="nonNullString" use="required"/>
+		<xs:attribute name="type" type="workflowUpgradeType" use="required"/>	
+	</xs:complexType>
+
+	<xs:simpleType name="workflowUpgradeType">
+  		<xs:restriction base='xs:string'>
+  			<xs:enumeration value='refresh'/>
+    		<xs:enumeration value='replace'/>
+  		</xs:restriction>
+	</xs:simpleType>
+		
+	<xs:complexType name="variableSetType">
+		<xs:sequence>
+			<xs:element name="include" type="includeType" minOccurs="1" maxOccurs="unbounded"/>
+			<xs:element name="exclude" type="excludeType" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+		<xs:attribute name="defaultChecked" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+
+	<xs:complexType name="stepSetType">
+		<xs:sequence>
+			<xs:element name="include" type="includeType" minOccurs="1" maxOccurs="unbounded"/>
+			<xs:element name="exclude" type="excludeType" minOccurs="0" maxOccurs="unbounded"/>
+		</xs:sequence>
+		<xs:attribute name="defaultChecked" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+	
+	<xs:complexType name="workflowHistoryAndNotesType">
+		<xs:attribute name="defaultChecked" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+ 
+	<xs:complexType name="includeType">
+		<xs:attribute name="regExp" type="nonNullString"/>	
+		<xs:attribute name="name" type="nonNullString"/>		
+		<xs:attribute name="mapTo" type="nonNullString"/>
+	</xs:complexType>
+			
+	<xs:complexType name="excludeType">		
+	    <xs:attribute name="name" type="nonNullString"/>	    
+	</xs:complexType>
+	
+	<xs:complexType name="workflowIDType">	
+		<xs:simpleContent>
+			<xs:extension base="nonNullString">
+				<xs:attribute name="scope" type="singletonScopeType" default="none"/>
+				<xs:attribute name="isCallable" type="isCallableType"/>					
+			</xs:extension>		
+		</xs:simpleContent>
+	</xs:complexType>
+	
+	<xs:simpleType name="singletonScopeType">
+		<xs:restriction base="xs:string">
+		    <xs:enumeration value="none"/>
+			<xs:enumeration value="system"/>
+			<xs:enumeration value="sysplex"/>
+		</xs:restriction>
+	</xs:simpleType>
+	
+	<xs:simpleType name="isCallableType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="system"/>
+			<xs:enumeration value="sysplex"/>
+		</xs:restriction>
+	</xs:simpleType>
+	
+	<xs:complexType name="workflowInfoType">
+		<xs:sequence>
+		    <xs:element name ="parallelSteps" type="workflowBooleanType" default="false" minOccurs="0" maxOccurs="1"/>
+			<xs:element name="workflowID" type="workflowIDType"/>
+			<xs:element name="workflowDefaultName" type="nonNullString" minOccurs="0"/>
+			<xs:element name="workflowDescription" type="nlsString"/>
+			<xs:element name="workflowVersion" type="nonNullString"/>
+			<xs:element name="vendor" type="nonNullString"/>
+			<xs:choice>
+				<xs:element name="Configuration" type="configType"/>
+				<xs:element name="Provisioning" type="provisioningType"/>
+				<xs:element name="General" type="emptyType" minOccurs="0"/>
+			</xs:choice>
+			<xs:element name="jobsOutputDirectory" type="nonNullString" minOccurs="0" maxOccurs="1"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="exportDocMetaType">
+		<xs:sequence>
+			<xs:element name = "cover" type = "coverType" minOccurs="0" maxOccurs="1" />
+			<xs:element name = "frontmatter" type = "frontmatterType" minOccurs="0" maxOccurs="1" />
+			<xs:element name = "backmatter" type = "backmatterType" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "backCover" type = "backCoverType" minOccurs="0" maxOccurs="1" />
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="coverType">
+		<xs:sequence>
+			<xs:element name = "logo" type = "fileTemplateType" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "mainTitle" type = "NonNull1KString" minOccurs="0" maxOccurs="1" />
+			<xs:element name = "shortTitle" type = "NonNull1KString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "collection" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "copyright" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "contactInfo" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="frontmatterType">
+		<xs:sequence>
+			<xs:element name = "editionNotice" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "preface" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "abstract" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "whatsNew" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="backmatterType">
+		<xs:sequence>
+			<xs:element name = "notices" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "trademarks" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name = "glossary" type = "nlsRichString" minOccurs="0" maxOccurs="1"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="backCoverType">
+		<xs:sequence>
+			<xs:element name = "barcode" type = "fileTemplateType" minOccurs="0" maxOccurs="1"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="provisioningType">
+		<xs:sequence>
+			<xs:element name="productID" type="nonNullString"/>
+			<xs:element name="productName" type="nonNullString"/>
+			<xs:element name="productVersion" type="nonNullString"/>
+			<xs:element name="softwareType" type="softwareTypeString"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="configType">
+		<xs:sequence>
+			<xs:element name="productID" type="nonNullString"/>
+			<xs:element name="productName" type="nonNullString"/>
+			<xs:element name="productVersion" type="nonNullString"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="textFileType">
+		<xs:sequence>
+			<xs:element name="bundle" type="bundleType" maxOccurs="500" minOccurs="1">
+				<xs:unique name="uniqueLanguage">
+					<xs:selector xpath="language"/>
+					<xs:field xpath="@name"/>
+				</xs:unique>
+			</xs:element>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="bundleType">
+		<xs:sequence>
+			<xs:element name="language" type="langType" maxOccurs="10" minOccurs="1"/>
+		</xs:sequence>
+		<xs:attribute name="name" type="xs:NMTOKEN" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="langType">
+		<xs:attribute name="name" type="xs:language" use="required"/>
+		<xs:attribute name="path" type="nonNullString" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="variableType">
+		<xs:sequence>
+			<xs:element name="label" type="nlsString"/>
+			<xs:element name="abstract" type="nlsString"/>
+			<xs:element name="description" type="nlsRichString"/>
+			<xs:element name="exposeToUser" type="exposeToUserType" minOccurs="0"/>
+			<xs:element name="category" type="nlsString" default="General"/>
+			<xs:element name="datastore" type="datastoreSpecification" minOccurs="0"/>
+			<xs:choice>
+				<xs:element name="boolean" type="booleanVarType"/>
+				<xs:element name="string" type="stringVarType">
+					<xs:unique name="uniqueVariableChoiceValue">
+						<xs:selector xpath="choice"/>
+						<xs:field xpath="."/>
+					</xs:unique>
+				</xs:element>
+				<xs:element name="integer" type="integerVarType"/>
+				<xs:element name="decimal" type="decimalVarType"/>
+				<xs:element name="time" type="timeVarType"/>
+				<xs:element name="date" type="dateVarType"/>
+				<xs:element name="password" type="passwordVarType"/>
+				<xs:element name="array" type="arrayVarType"/>
+			</xs:choice>
+			<xs:element name="readOnlyAt" type="readOnlyAtType" minOccurs="0"/>
+		</xs:sequence>
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="scope" type="zosmfConfigScopeType" default="instance"/>		
+		<xs:attribute name="visibility" type="workflowVisibilityType" default="private"/>
+	</xs:complexType>
+	
+	<xs:complexType name ="readOnlyAtType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name ="exposeToUserType">
+		<xs:sequence>
+			<xs:element name="usage" type="nlsRichString"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="booleanVarType">
+		<xs:sequence>
+			<xs:element name="default" type="workflowBooleanType" default="true" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="stringVarType">
+		<xs:sequence>
+			<xs:choice>
+				<xs:sequence>
+					<xs:element name="minLength" type="xs:positiveInteger" minOccurs="0"/>
+					<xs:element name="maxLength" type="xs:positiveInteger" minOccurs="0"/>
+				</xs:sequence>
+				<xs:sequence minOccurs="0">
+					<xs:element name="validationType" minOccurs="0">
+						<xs:simpleType>
+							<xs:restriction base="xs:string">
+								<xs:enumeration value="ALPHA"/>
+								<xs:enumeration value="ALPHAB"/>
+								<xs:enumeration value="ALPHANUM"/>
+								<xs:enumeration value="BIT"/>
+								<xs:enumeration value="DSMEMBERNAME"/>
+								<xs:enumeration value="DSNAME"/>
+								<xs:enumeration value="DSQUAL"/>
+								<xs:enumeration value="GROUP"/>
+								<xs:enumeration value="HEX"/>
+								<xs:enumeration value="IPADDR4"/>
+								<xs:enumeration value="IPADDR6"/>
+							    <xs:enumeration value="IPADDR"/>
+								<xs:enumeration value="TSOUSERID"/>
+								<xs:enumeration value="UNIXID"/>
+								<xs:enumeration value="USERID"/>
+								<xs:enumeration value="VOLSER"/>
+							</xs:restriction>
+						</xs:simpleType>
+					</xs:element>
+				</xs:sequence>
+				<xs:sequence>
+					<xs:element name="regularExpression" type="bigNonNullString" minOccurs="0"/>
+					<xs:element name="errorMessage" type="nlsString" minOccurs="0" />
+				</xs:sequence>
+			</xs:choice>
+			<xs:element name="choice" type="nlsUnboundedString" minOccurs="0" maxOccurs="1337"/>
+			<xs:element name="default" type="nlsUnboundedString" minOccurs="0"/>
+		</xs:sequence>
+		<xs:attribute name="valueMustBeChoice" type="workflowBooleanType" default="false"/>
+		<xs:attribute name="multiLine" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+
+	<xs:complexType name="passwordVarType">
+		<xs:sequence>
+			<xs:choice minOccurs="0">
+				<xs:sequence>
+					<xs:element name="minLength" type="xs:positiveInteger" minOccurs="0"/>
+					<xs:element name="maxLength" type="xs:positiveInteger" minOccurs="0"/>
+				</xs:sequence>
+				<xs:sequence>
+					<xs:element name="regularExpression" type="bigNonNullString" minOccurs="0"/>
+					<xs:element name="errorMessage" type="nlsString" minOccurs="0" />
+				</xs:sequence>
+			</xs:choice>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="arrayVarType">
+	</xs:complexType>
+
+	<xs:complexType name="integerVarType">
+		<xs:sequence>
+			<xs:element name="minValue" type="xs:int" minOccurs="0"/>
+			<xs:element name="maxValue" type="xs:int" minOccurs="0"/>
+			<xs:element name="default" type="xs:int" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="decimalVarType">
+		<xs:sequence>
+			<xs:element name="minValue" type="workflowDecimalType" minOccurs="0"/>
+			<xs:element name="maxValue" type="workflowDecimalType" minOccurs="0"/>
+			<xs:element name="default" type="workflowDecimalType" minOccurs="0"/>
+		</xs:sequence>
+		<xs:attribute name="decimalPlaces" type="decimalPlacesType" default="1"/>
+	</xs:complexType>
+	<xs:simpleType name="decimalPlacesType">
+  		<xs:restriction base='xs:positiveInteger'>
+    		<xs:maxInclusive value='6'/>
+  		</xs:restriction>
+	</xs:simpleType>
+	<xs:simpleType name="workflowDecimalType">
+  		<xs:restriction base='xs:decimal'>
+  			<xs:minInclusive value='-2147483648.999999'/>
+    		<xs:maxInclusive value='2147483647.999999'/>
+  		</xs:restriction>
+	</xs:simpleType> 
+	
+	<xs:complexType name="timeVarType">
+		<xs:sequence>
+			<xs:element name="minValue" type="xs:time" minOccurs="0"/>
+			<xs:element name="maxValue" type="xs:time" minOccurs="0"/>
+			<xs:element name="default" type="xs:time" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="dateVarType">
+		<xs:sequence>
+			<xs:element name="minValue" type="workflowDateType" minOccurs="0"/>
+			<xs:element name="maxValue" type="workflowDateType" minOccurs="0"/>
+			<xs:element name="default" type="workflowDateType" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name = "categoryEventsType">
+		<xs:sequence>
+			<xs:element name="category" type="categoryType" minOccurs="0" maxOccurs="1000"/>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="categoryType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="event" type="nonNullString" use="required"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name="datastoreSpecification">
+	  <xs:choice>
+	    <xs:element name="zOSMF" type="emptyType"/>	
+	  </xs:choice>
+	</xs:complexType>
+
+	<xs:simpleType name="zosmfConfigScopeType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="instance"/>
+			<xs:enumeration value="global"/>
+		</xs:restriction>
+	</xs:simpleType>
+	
+	<xs:simpleType name="atCreateScopeType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="instance"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="setVariableScopeType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="instance"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="workflowVisibilityType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="public"/>
+			<xs:enumeration value="private"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:complexType name="commonStepType">
+		<xs:sequence>
+			<xs:element name="title" type="nlsString"/>
+			<xs:element name="description" type="nlsRichString"/>		
+			<xs:group ref="prereqGroup"/>	 					
+		</xs:sequence>
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="optional" type="workflowBooleanType" default="false"/>
+		<xs:attribute name="userDefined" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+	
+	<xs:group name="prereqGroup">
+		<xs:sequence>
+			<xs:element name="prereqStep" minOccurs="0" maxOccurs="499">
+				<xs:complexType>
+					<xs:attribute name="name" type="nonNullString" use="required"/>
+				</xs:complexType>
+			</xs:element>
+			<xs:element name="prereqDescription" type="nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:choice>
+				<xs:element name="prereqTargetStateSet" type="targetStateSetType" minOccurs="0" maxOccurs="1"/>
+				<xs:element name="prereqTargetState" type="stateType" minOccurs="0" maxOccurs="1"/>
+			</xs:choice>		
+		</xs:sequence>
+	</xs:group>
+
+	<xs:complexType name="targetStateSetType">
+		<xs:sequence>
+			<xs:element name="description" type="nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:choice>
+				<xs:element name="stateExpression" type="stateExpressionType" minOccurs="0" maxOccurs="12"/>
+				<xs:element name="extendStateExpression" type="extendStateExpressionType" minOccurs="0" maxOccurs="12"/>
+			</xs:choice>
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:complexType name="stateExpressionType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="state" type="stateType" default="Ready"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name="extendStateExpressionType">
+		<xs:sequence>
+			<xs:element name="description" type="nlsRichString" minOccurs="0" maxOccurs="1"/>
+			<xs:element name="expression" type="NonNull1KString"/>	
+			<xs:element name="targetState" type="stateType"/>						
+		</xs:sequence>
+	</xs:complexType>
+	
+	<xs:simpleType name="stateType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="Ready"/>
+			<xs:enumeration value="ready"/>
+			<xs:enumeration value="READY"/>
+			<xs:enumeration value="Skipped"/>
+			<xs:enumeration value="skipped"/>
+			<xs:enumeration value="SKIPPED"/>	
+			<xs:enumeration value="Complete (Override)"/>
+			<xs:enumeration value="complete (override)"/>
+			<xs:enumeration value="COMPLETE (OVERRIDE)"/>			
+		</xs:restriction>
+	</xs:simpleType>
+	
+	<xs:complexType name="stepType">
+		<xs:complexContent>
+			<xs:extension base="commonStepType">
+				<xs:choice>
+					<xs:element name="step" type="stepType" maxOccurs="unbounded"/>
+					<xs:sequence>
+						<xs:choice>
+							<xs:sequence>
+								<xs:element name="runAsUser" type="runAsUserType" minOccurs="1"/>
+								<xs:element name="approver" type="approverType" minOccurs="0" maxOccurs="12"/>
+							</xs:sequence>
+							<xs:sequence>
+							</xs:sequence>
+						</xs:choice>
+						<xs:element name="condition" type="conditionType" minOccurs="0"/>
+						<xs:element name="suspend" type="suspendType" minOccurs="0"/>
+						<xs:choice>
+							<xs:sequence>								
+								<xs:element name="variableValue" type="variableSpecification" minOccurs="0" maxOccurs="1500"/>	
+								<xs:element name="feedback" type="feedbackSpecification" minOccurs="0" maxOccurs="100"/>
+								<xs:element name="instructions" type="nlsRichVelocityString"/>
+								<xs:element name="weight" type="max1K"/>
+								<xs:element name="skills" type="nlsString" minOccurs="0"/>
+								<xs:element name="autoEnable" type="workflowBooleanType" default="false" minOccurs="0"/>	
+								<xs:element name="canMarkAsFailed" type="workflowBooleanType" default="false" minOccurs="0"/>
+								<xs:choice>
+									<xs:sequence>
+										<xs:element name="template" type="wizardTemplateType" minOccurs="0"/>	
+									</xs:sequence>
+									<xs:sequence>
+										<xs:element name="rest" type="wizardRESTType" minOccurs="0"/>	
+									</xs:sequence>
+								</xs:choice>
+							</xs:sequence>
+							<xs:sequence>	
+								<xs:element name="variableMapping" type="variableMappingType" minOccurs="0"/>
+								<xs:element name="weight" type="max1K"/>
+								<xs:element name="skills" type="nlsString" minOccurs="0"/>
+								<xs:element name="autoEnable" type="workflowBooleanType" default="false" minOccurs="0"/>	
+								<xs:element name="canMarkAsFailed" type="workflowBooleanType" default="false" minOccurs="0"/>
+								<xs:element name="calledWorkflowDefinitionFile" type="velocityFileString" minOccurs="0" maxOccurs="1"/>
+								<xs:element name="calledWorkflowVariableInputFile" type="velocityFileString" minOccurs="0" maxOccurs="1"/>
+								<xs:element name="calledWorkflowDescription" type="nonNullString" minOccurs="1" maxOccurs="1"/>
+								<xs:choice>
+									<xs:sequence>	
+										<xs:element name="calledWorkflowID" type="nonNullString"/>	
+										<xs:element name="calledWorkflowVersion" type="nonNullString" minOccurs="0"/>	
+									</xs:sequence>																					
+									<xs:element name="calledWorkflowMD5" type="nonNullString"/>	
+								</xs:choice>										
+							</xs:sequence>
+						</xs:choice>
+						<xs:element name="setVariable" type="setVariableType" minOccurs="0" maxOccurs="1500"/>
+					</xs:sequence>
+				</xs:choice>
+			</xs:extension>
+		</xs:complexContent>
+	</xs:complexType>
+	
+	<xs:complexType name="wizardRESTType">
+		<xs:sequence>
+			<xs:element name="httpMethod" type="httpMethodValues"/>
+			<xs:element name="uriTemplate" type="nonNullString"/>
+			<xs:element name="requestBody" type="nonNullString" minOccurs="0"/>
+			<xs:element name="expectedStatusCode" type="expectedStatusCodeType" minOccurs="0" maxOccurs="500"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:simpleType name="expectedStatusCodeType">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="[0-9]{3}"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="httpMethodValues">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="GET"/>
+			<xs:enumeration value="PUT"/>
+			<xs:enumeration value="POST"/>
+			<xs:enumeration value="DELETE"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:complexType name="wizardTemplateType">
+		<xs:sequence>
+			<xs:choice>
+				<xs:element name="fileTemplate" type="fileTemplateType"/>
+				<xs:element name="inlineTemplate" type="inlineTemplateType"/>
+			</xs:choice>
+			<xs:element name="submitAs" type="submitAsValues"/>
+			<xs:element name="maxLrecl" type="maxLreclType" minOccurs="0"/>
+			<xs:element name="isNeedResolveFile" type="workflowBooleanType" default="false" minOccurs="0"/>
+			<xs:element name="outputDataset" type="outputDatasetType" minOccurs="0"/>
+			<xs:element name="returnCodeSetting" type="returnCodeSettingType" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="returnCodeSettingType">
+		<xs:sequence>
+			<xs:element name="successReturnCode" type="xs:string" minOccurs="0"/>
+			<xs:element name="warningReturnCode" type="xs:string" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="fileTemplateType">
+		<xs:simpleContent>
+			<xs:extension base="nonNullString">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name="inlineTemplateType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:simpleType name="submitAsValues">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="JCL"/>
+			<xs:enumeration value="jcl"/>
+			<xs:enumeration value="TSO-REXX"/>
+			<xs:enumeration value="tso-rexx"/>
+			<xs:enumeration value="shell-JCL"/>
+			<xs:enumeration value="SHELL-JCL"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="maxLreclType">
+		<xs:restriction base="xs:positiveInteger">
+			<xs:maxInclusive value="32760"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:complexType name="outputDatasetType">
+		<xs:simpleContent>
+			<xs:extension base="nonNullString">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name="variableSpecification">
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="scope" type="zosmfConfigScopeType" default="instance"/>
+		<xs:attribute name="noPromptIfSet" type="workflowBooleanType" default="false"/>
+		<xs:attribute name="required" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+
+	<xs:complexType name="setVariableType">
+		<xs:sequence>
+			<xs:element name="label" type="nlsString" minOccurs="0"/>
+			<xs:element name="abstract" type="nlsString" minOccurs="0"/>
+			<xs:element name="description" type="nlsRichString" minOccurs="0"/>
+			<xs:element name="value" type="nlsString"/>
+		</xs:sequence>
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="scope" type="setVariableScopeType" default="instance"/>
+		<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+
+	<xs:complexType name="atCreateType">
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="scope" type="atCreateScopeType" default="instance"/>
+		<xs:attribute name="prompt" type="workflowBooleanType" default="false"/>
+		<xs:attribute name="required" type="workflowBooleanType" default="false"/>
+	</xs:complexType>
+
+	<xs:complexType name="conditionType">
+		<xs:sequence>
+			<xs:element name="expression" type="NonNull1KString"/>
+			<xs:element name="description" type="nlsRichString" minOccurs="0"/>
+			<xs:element name="targetState" type="stateType"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="suspendType">
+		<xs:sequence>
+			<xs:element name="expression" type="NonNull1KString"/>
+			<xs:element name="description" type="nlsRichString" minOccurs="0"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="feedbackSpecification">
+		<xs:attribute name="name" type="nonNullString" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="feedbackItemType">
+		<xs:sequence>
+			<xs:element name="title" type="nlsString"/>
+			<xs:element name="description" type="nlsRichString"/>
+		</xs:sequence>
+		<xs:attribute name="name" type="nonNullString" use="required"/>
+	</xs:complexType>
+
+	<xs:complexType name="variableMappingType">
+		<xs:sequence>
+			<xs:element name="variable" type="mappingVariableType" minOccurs="0" maxOccurs="1500"/>
+		</xs:sequence>
+	</xs:complexType>
+
+	<xs:complexType name="mappingVariableType">
+		<xs:attribute name="name" type="varName" use="required"/>
+		<xs:attribute name="scope" type="zosmfConfigScopeType" default="instance"/>
+		<xs:attribute name="mappedToName" type="varName" use="required"/>
+		<xs:attribute name="mappedToScope" type="zosmfConfigScopeType" default="instance"/>
+	</xs:complexType>
+
+	<xs:complexType name="runAsUserType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<xs:complexType name="approverType">
+		<xs:simpleContent>
+			<xs:extension base="xs:string">
+				<xs:attribute name="substitution" type="workflowBooleanType" default="false"/>
+			</xs:extension>
+		</xs:simpleContent>
+	</xs:complexType>
+
+	<!-- Basic Types -->
+	<xs:simpleType name="varName">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="[a-zA-Z0-9_\-\.]+"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="workflowBooleanType">
+		<xs:restriction base="xs:string">
+			<xs:enumeration value="true"/>
+			<xs:enumeration value="false"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="nonNullString">
+		<xs:restriction base="xs:string">
+			<xs:minLength value="1"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="NonNull1KString">
+		<xs:restriction base="xs:string">
+			<xs:minLength value="1"/>
+			<xs:maxLength value="1024"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="bigNonNullString">
+		<xs:restriction base="xs:string">
+			<xs:minLength value="1"/>
+			<xs:maxLength value="4096"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="nlsString">
+		<xs:restriction base="xs:string"/>
+	</xs:simpleType>
+
+	<xs:simpleType name="nlsRichString">
+		<xs:restriction base="xs:string"/>
+	</xs:simpleType>
+
+	<xs:simpleType name="nlsRichVelocityString">
+		<xs:restriction base="xs:string"/>
+	</xs:simpleType>
+
+	<xs:simpleType name="nlsUnboundedString">
+		<xs:restriction base="xs:string"/>
+	</xs:simpleType>
+
+	<xs:simpleType name="velocityFileString">
+		<xs:restriction base="xs:string"/>
+	</xs:simpleType>
+
+	<xs:simpleType name="softwareTypeString">
+		<xs:restriction base="xs:string">
+			<xs:pattern value="[a-zA-Z0-9_\-\.]+"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:simpleType name="max1K">
+		<xs:restriction base="xs:int">
+			<xs:minInclusive value="1"/>
+			<xs:maxInclusive value="1000"/>
+		</xs:restriction>
+	</xs:simpleType>
+
+	<xs:complexType name="emptyType"/>
+
+</xs:schema>

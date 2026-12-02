@@ -1,0 +1,581 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* zCDI Db2 Schema Provisioning - Phase 2: SQL Execution                      */
+/* File: steps/phase2_schema.xml                                              */
+/*                                                                            */
+/* Included into setupZcdiDb2.xml via XML entity reference.                   */
+/*                                                                            */
+/* Step 2.0 (customizeDDL): DFSORT FINDREP substitutes @STG@ @BP@ @DS@       */
+/*   @DSX@ tokens in CYRIDMIN in-place before DSNTEP2 runs.                   */
+/* Steps 2.1-2.8: IKJEFT01/DSNTEP2 runs each SQL member in order.            */
+/* A job is marked complete at RC 0 or 4. RC 8 or higher marks it failed.    */
+/******************************************************************************/
+-->
+    <step name="phase2_Schema">
+        <title>Phase 2 - Schema Provisioning (customize + 8 SQL members, strictly sequential)</title>
+        <description>First customizes CYRIDMIN by substituting storage tokens, then runs the
+            eight zCDI SQL members from ${instance-CYR_SQL_PDS} against
+            ${instance-CYR_DB2_SUBSYSTEM} in dependency order.</description>
+
+        <step name="customizeDDL" optional="false">
+            <title>Phase 2.0: Customize DDL Members - Substitute Storage Tokens</title>
+            <description>Uses DFSORT FINDREP to replace @STG@ @BP@ @DS@ @DSX@ tokens in
+                CYRIDMIN, CYRCFGIN and CYRSTGIN in-place before DSNTEP2 runs.</description>
+            <prereqStep name="guardNotProvisioned"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_SQL_PDS"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_STOGROUP"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_BUFFERPOOL" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_DSSIZE"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_DSSIZEX"    scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits a batch job that uses DFSORT FINDREP to substitute storage tokens
+                in three DDL members of <b>${instance-CYR_SQL_PDS}</b> in-place:<br/><br/>
+                <b>@STG@</b>  →  <b>${instance-CYR_DB2_STOGROUP}</b><br/>
+                <b>@BP@</b>   →  <b>${instance-CYR_DB2_BUFFERPOOL}</b><br/>
+                <b>@DS@</b>   →  <b>${instance-CYR_DB2_DSSIZE}</b> (standard table spaces)<br/>
+                <b>@DSX@</b>  →  <b>${instance-CYR_DB2_DSSIZEX}</b> (high-volume partitioned table spaces)<br/><br/>
+                Members customized: <b>CYRIDMIN</b>, <b>CYRCFGIN</b>, <b>CYRSTGIN</b><br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: all tokens substituted successfully.<br/>
+                RC=4: SORT warnings — review SYSOUT before continuing.<br/>
+                RC=8 or higher: substitution failed. Do not proceed to Phase 2.1.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//*------------------------------------------------------------------
+//* zCDI Db2 Schema Provisioning - Phase 2.0: Customize DDL tokens
+//*
+//* PARMLIB : ${instance-CYR_SQL_PDS}
+//* @STG@   -> ${instance-CYR_DB2_STOGROUP}
+//* @BP@    -> ${instance-CYR_DB2_BUFFERPOOL}
+//* @DS@    -> ${instance-CYR_DB2_DSSIZE}
+//* @DSX@   -> ${instance-CYR_DB2_DSSIZEX}
+//*------------------------------------------------------------------
+//* [1] CYRIDMIN - IDM Schema DDL
+//*------------------------------------------------------------------
+//SUBST1   EXEC PGM=SORT
+//SYSOUT   DD SYSOUT=*
+//SORTIN   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRIDMIN)
+//SORTOUT  DD DSN=&&IDMIN,DISP=(NEW,PASS),
+//            UNIT=SYSALLDA,SPACE=(TRK,(15,5)),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)
+//SYSIN    DD *
+  OPTION COPY,MSGPRT=CRITICAL
+  OUTREC FINDREP=(INOUT=(C'@STG@',C'${instance-CYR_DB2_STOGROUP}',
+                         C'@BP@',C'${instance-CYR_DB2_BUFFERPOOL}',
+                         C'@DS@',C'${instance-CYR_DB2_DSSIZE}',
+                         C'@DSX@',C'${instance-CYR_DB2_DSSIZEX}'))
+/*
+//COPY1    EXEC PGM=IEBGENER,COND=(0,NE,SUBST1)
+//SYSPRINT DD DUMMY
+//SYSUT1   DD DSN=&&IDMIN,DISP=(OLD,DELETE)
+//SYSUT2   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRIDMIN)
+//SYSIN    DD DUMMY
+/*
+//*------------------------------------------------------------------
+//* [2] CYRCFGIN - Config Schema DDL
+//*------------------------------------------------------------------
+//SUBST2   EXEC PGM=SORT,COND=(0,NE,COPY1)
+//SYSOUT   DD SYSOUT=*
+//SORTIN   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRCFGIN)
+//SORTOUT  DD DSN=&&CFGIN,DISP=(NEW,PASS),
+//            UNIT=SYSALLDA,SPACE=(TRK,(5,5)),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)
+//SYSIN    DD *
+  OPTION COPY,MSGPRT=CRITICAL
+  OUTREC FINDREP=(INOUT=(C'@STG@',C'${instance-CYR_DB2_STOGROUP}',
+                         C'@BP@',C'${instance-CYR_DB2_BUFFERPOOL}',
+                         C'@DS@',C'${instance-CYR_DB2_DSSIZE}',
+                         C'@DSX@',C'${instance-CYR_DB2_DSSIZEX}'))
+/*
+//COPY2    EXEC PGM=IEBGENER,COND=(0,NE,SUBST2)
+//SYSPRINT DD DUMMY
+//SYSUT1   DD DSN=&&CFGIN,DISP=(OLD,DELETE)
+//SYSUT2   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRCFGIN)
+//SYSIN    DD DUMMY
+/*
+//*------------------------------------------------------------------
+//* [3] CYRSTGIN - Staging Schema DDL
+//*------------------------------------------------------------------
+//SUBST3   EXEC PGM=SORT,COND=(0,NE,COPY2)
+//SYSOUT   DD SYSOUT=*
+//SORTIN   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRSTGIN)
+//SORTOUT  DD DSN=&&STGIN,DISP=(NEW,PASS),
+//            UNIT=SYSALLDA,SPACE=(TRK,(5,5)),
+//            DCB=(RECFM=FB,LRECL=80,BLKSIZE=0)
+//SYSIN    DD *
+  OPTION COPY,MSGPRT=CRITICAL
+  OUTREC FINDREP=(INOUT=(C'@STG@',C'${instance-CYR_DB2_STOGROUP}',
+                         C'@BP@',C'${instance-CYR_DB2_BUFFERPOOL}',
+                         C'@DS@',C'${instance-CYR_DB2_DSSIZE}',
+                         C'@DSX@',C'${instance-CYR_DB2_DSSIZEX}'))
+/*
+//COPY3    EXEC PGM=IEBGENER,COND=(0,NE,SUBST3)
+//SYSPRINT DD DUMMY
+//SYSUT1   DD DSN=&&STGIN,DISP=(OLD,DELETE)
+//SYSUT2   DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRSTGIN)
+//SYSIN    DD DUMMY
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRIDMIN" optional="false">
+            <title>Phase 2.1: CYRIDMIN - IDM Schema DDL</title>
+            <description>Creates the IDM database, table spaces, tables and indexes. Every later IDM step depends on these objects.</description>
+            <prereqStep name="customizeDDL"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRIDMIN</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2. Storage tokens were substituted in Phase 2.0.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.1: CYRIDMIN (IDM Schema DDL)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRIDMIN)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//* (tokens substituted by Phase 2.0 customizeDDL)
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRIDMIN)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRIDMDT" optional="false">
+            <title>Phase 2.2: CYRIDMDT - IDM Seed Data</title>
+            <description>Loads initial seed and reference data into the IDM tables created by CYRIDMIN.</description>
+            <prereqStep name="execCYRIDMIN"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRIDMDT</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.2: CYRIDMDT (IDM Seed Data)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRIDMDT)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRIDMDT)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRCFGIN" optional="false">
+            <title>Phase 2.3: CYRCFGIN - Config Schema DDL</title>
+            <description>Creates the Config schema tables and structures.</description>
+            <prereqStep name="execCYRIDMDT"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRCFGIN</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.3: CYRCFGIN (Config Schema DDL)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRCFGIN)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRCFGIN)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRCFGDT" optional="false">
+            <title>Phase 2.4: CYRCFGDT - Config Seed Data</title>
+            <description>Loads seed and reference data into the Config schema created by CYRCFGIN.</description>
+            <prereqStep name="execCYRCFGIN"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRCFGDT</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.4: CYRCFGDT (Config Seed Data)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRCFGDT)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRCFGDT)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRPROCS" optional="false">
+            <title>Phase 2.5: CYRPROCS - IDM Stored Procedures</title>
+            <description>Creates the Db2 stored procedures used by the IDM component. They must exist before CYRIDMVW.</description>
+            <prereqStep name="execCYRCFGDT"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRPROCS</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.5: CYRPROCS (IDM Stored Procedures)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRPROCS)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRPROCS)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRIDMVW" optional="false">
+            <title>Phase 2.6: CYRIDMVW - IDM Materialized Views</title>
+            <description>Creates materialized query tables (MQTs) and views for IDM. Needs the base tables from CYRIDMIN and the procedures from CYRPROCS.</description>
+            <prereqStep name="execCYRPROCS"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRIDMVW</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.6: CYRIDMVW (IDM Materialized Views)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRIDMVW)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRIDMVW)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRSTGIN" optional="false">
+            <title>Phase 2.7: CYRSTGIN - Staging Schema DDL</title>
+            <description>Creates the staging schema tables and structures used for discovery data ingest.</description>
+            <prereqStep name="execCYRIDMVW"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRSTGIN</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.7: CYRSTGIN (Staging Schema DDL)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRSTGIN)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRSTGIN)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+        <step name="execCYRSTGDT" optional="false">
+            <title>Phase 2.8: CYRSTGDT - Staging Seed Data</title>
+            <description>Loads seed data into the staging tables. This is the last mandatory SQL step.</description>
+            <prereqStep name="execCYRSTGIN"/>
+            <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
+            <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
+
+            <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SQL_PDS"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                Submits one batch job that runs member <b>CYRSTGDT</b> from
+                <b>${instance-CYR_SQL_PDS}</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b>
+                using DSNTEP2.<br/><br/>
+                <b>Return codes:</b><br/>
+                RC=0: success.<br/>
+                RC=4: completed with warnings. The step is marked complete. Review SYSTSPRT and
+                SYSPRINT in SDSF (=S.ST) before you continue.<br/>
+                RC=8 or higher: failed. Find the SQLCODE in SYSPRINT, fix the cause, then see
+                <b>Recovering from a failed SQL step</b> in the user guide. Do not simply re-run this
+                step: the objects created before the failure still exist.
+            </p></instructions>
+            <weight>3</weight>
+            <skills>Db2 System Administration</skills>
+            <autoEnable>true</autoEnable>
+
+            <template>
+                <inlineTemplate substitution="true"><![CDATA[//**********************************************************************/
+//* zCDI Db2 Schema Provisioning - Phase 2.8: CYRSTGDT (Staging Seed Data)
+//* SQL member : ${instance-CYR_SQL_PDS}(CYRSTGDT)
+//* Subsystem  : ${instance-CYR_DB2_SUBSYSTEM}
+//**********************************************************************/
+//SQLRUN   EXEC PGM=IKJEFT01,DYNAMNBR=20,REGION=0M,TIME=1439
+//STEPLIB  DD DISP=SHR,DSN=${instance-CYR_DB2_HLQ}.SDSNLOAD
+//         DD DISP=SHR,DSN=${instance-CYR_DB2_RUNLIB}
+//SYSTSPRT DD SYSOUT=*
+//SYSPRINT DD SYSOUT=*
+//SYSUDUMP DD SYSOUT=*
+//SYSIN    DD DISP=SHR,DSN=${instance-CYR_SQL_PDS}(CYRSTGDT)
+//SYSTSIN  DD *
+ DSN SYSTEM(${instance-CYR_DB2_SUBSYSTEM})
+ RUN PROGRAM(DSNTEP2) PLAN(${instance-CYR_DB2_PLAN}) -
+     LIB('${instance-CYR_DB2_RUNLIB}')
+ END
+/*
+]]></inlineTemplate>
+                <submitAs maxRc="4">JCL</submitAs>
+                <maxLrecl>80</maxLrecl>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase2_Schema -->

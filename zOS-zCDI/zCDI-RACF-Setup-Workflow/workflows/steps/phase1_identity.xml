@@ -1,0 +1,216 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 1: Identity Setup                          */
+/* File: steps/phase1_identity.xml                                            */
+/*                                                                            */
+/* Included into CYR_RACF_Setup_Modular.xml via XML entity reference.        */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   1a setupGroups   : Pre-flight checks + ADDGROUP (merged)                 */
+/*   1b setupUsers    : Pre-flight checks + ADDUSER Angel/Liberty (merged)    */
+/*   1c setupWsguest  : Existence check + pre-flight + ADDGROUP/ADDUSER (merged)*/
+/******************************************************************************/
+-->
+    <step name="phase1_Identity">
+        <title>Phase 1 - Identity Setup: Groups and User IDs</title>
+        <description>Creates all Liberty RACF groups and system user IDs required
+            for the Angel and Liberty started tasks. Groups are created first
+            (Step 1a), then user IDs are created using those groups as
+            DFLTGRP (Steps 1b/1c). All steps include pre-flight checks to
+            prevent duplicate or conflicting RACF objects.</description>
+
+        <step name="setupGroups" optional="false">
+            <title>Phase 1a: Verify and Create Liberty RACF Groups</title>
+            <description>Runs pre-flight checks then creates all 4 Liberty RACF groups
+                in a single step. Pre-flight verifies: superior group exists, all 4 GIDs
+                are free, all 4 group names are absent. Only if ALL checks pass does the
+                step proceed to ADDGROUP. Each group is verified with LISTGRP OMVS after
+                creation. If pre-flight fails the step stops before touching RACF.</description>
+
+            <variableValue name="CYR_OMVS_MODE"     scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_SUPGROUP"      scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_ANGEL_GROUP"   scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_ANGEL_GID"     scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_LIBERTY_GROUP" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_LIBERTY_GID"   scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_ADMIN_GROUP"   scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_ADMIN_GID"     scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_USER_GROUP"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_USER_GID"      scope="instance" noPromptIfSet="false" required="false"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/><br/>
+                <b>OMVS ID Assignment Mode: ${instance-CYR_OMVS_MODE}</b><br/>
+                AUTO — RACF assigns GIDs automatically via AUTOGID. Requires FACILITY profile
+                SHARED.IDS to exist with READ access for the executor. GID variables are ignored.<br/>
+                MANUAL — Explicit GID values from CYR_ANGEL_GID, CYR_LIBERTY_GID,
+                CYR_ADMIN_GID, CYR_USER_GID are used. All must be free on this LPAR.<br/><br/>
+                This step runs <b>setup_groups.sh</b> which performs pre-flight checks
+                and then creates all 4 Liberty RACF groups in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any ADDGROUP):</b><br/>
+                Check 0: All 4 group names are unique in the input. If MANUAL, all 4 GIDs must also be unique.<br/>
+                Check 1: Superior Group <b>${instance-CYR_SUPGROUP}</b> must exist in RACF.<br/>
+                Check 2: (MANUAL only) GIDs must be free — ${instance-CYR_ANGEL_GID}, ${instance-CYR_LIBERTY_GID},
+                         ${instance-CYR_ADMIN_GID}, ${instance-CYR_USER_GID}<br/>
+                Check 3: Group names must be absent — ${instance-CYR_ANGEL_GROUP},
+                         ${instance-CYR_LIBERTY_GROUP}, ${instance-CYR_ADMIN_GROUP},
+                         ${instance-CYR_USER_GROUP}<br/><br/>
+                <b>Part 2 — Group creation (only runs if ALL checks pass):</b><br/>
+                AUTO:   ADDGROUP ... OMVS(AUTOGID) for all 4 groups.<br/>
+                MANUAL: ADDGROUP ... OMVS(GID(&lt;value&gt;)) for all 4 groups.<br/><br/>
+                If pre-flight fails — fix the reported issues and re-run this step.<br/>
+                No RACF objects are created until ALL pre-flight checks pass.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_groups.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 Groups complete</successPattern>
+                <failedPattern>RACF-SUPGROUP-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-GID-IN-USE</failedPattern>
+                <failedPattern>RACF-GROUP-EXISTS</failedPattern>
+                <failedPattern>RACF-ADDGROUP-FAILED</failedPattern>
+                <failedPattern>RACF-ERROR</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupUsers" optional="false">
+            <title>Phase 1b: Verify and Create Liberty RACF User IDs</title>
+            <description>Runs pre-flight checks then creates Angel and Liberty RACF user IDs
+                in a single step. Pre-flight verifies: DFLTGRP groups exist (from Phase 1a),
+                both UIDs are free, both user IDs are absent. Only if ALL checks pass does the
+                step proceed to ADDUSER. Each user is verified with LISTUSER OMVS after
+                creation. If pre-flight fails the step stops before touching RACF.</description>
+
+            <prereqStep name="setupGroups"/>
+
+            <variableValue name="CYR_OMVS_MODE"        scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_HOME_PARENT_DIR"   scope="instance" noPromptIfSet="true"  required="false"/>
+            <variableValue name="CYR_ANGEL_GROUP"       scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"     scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_ANGEL_USERID"      scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_ANGEL_UID"         scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_LIBERTY_USERID"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_LIBERTY_UID"       scope="instance" noPromptIfSet="false" required="false"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/><br/>
+                <b>OMVS ID Assignment Mode: ${instance-CYR_OMVS_MODE}</b><br/>
+                AUTO — RACF assigns UIDs automatically via AUTOUID. UID variables are ignored.<br/>
+                MANUAL — Explicit UID values from CYR_ANGEL_UID, CYR_LIBERTY_UID are used. Both must be free.<br/><br/>
+                <b>Home Directory: ${instance-CYR_HOME_PARENT_DIR}/&lt;userid&gt;</b><br/>
+                Default is /u. Override CYR_HOME_PARENT_DIR if your site uses a different base path.<br/><br/>
+                This step runs <b>setup_users.sh</b> which performs pre-flight checks
+                and then creates both Liberty RACF user IDs in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any ADDUSER):</b><br/>
+                Check 0: Both user IDs are unique. If MANUAL, both UIDs must also be unique.<br/>
+                Check 1: DFLTGRP groups must exist — ${instance-CYR_ANGEL_GROUP}, ${instance-CYR_LIBERTY_GROUP}<br/>
+                Check 2: (MANUAL only) UIDs must be free — ${instance-CYR_ANGEL_UID}, ${instance-CYR_LIBERTY_UID}<br/>
+                Check 3: User IDs must be absent — ${instance-CYR_ANGEL_USERID}, ${instance-CYR_LIBERTY_USERID}<br/><br/>
+                <b>Part 2 — User creation (only runs if ALL checks pass):</b><br/>
+                AUTO:   ADDUSER ... OMVS(AUTOUID HOME(${instance-CYR_HOME_PARENT_DIR}/&lt;userid&gt;)) for both users.<br/>
+                MANUAL: ADDUSER ... OMVS(UID(&lt;value&gt;) HOME(${instance-CYR_HOME_PARENT_DIR}/&lt;userid&gt;)) for both users.<br/><br/>
+                If pre-flight fails — fix the reported issues and re-run this step.<br/>
+                No RACF objects are created until ALL pre-flight checks pass.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_users.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 Users complete</successPattern>
+                <failedPattern>RACF-GROUP-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-UID-IN-USE</failedPattern>
+                <failedPattern>RACF-USERID-EXISTS</failedPattern>
+                <failedPattern>RACF-ADDUSER-FAILED</failedPattern>
+                <failedPattern>RACF-ERROR</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupWsguest" optional="true">
+            <title>Phase 1c: Verify and Create WSGUEST Group and User</title>
+            <description>Checks if WSGUEST already exists and self-skips if both group and user
+                are present. If absent, runs pre-flight checks then creates the WSGUEST exclusive
+                RACF group and the WSGUEST unauthenticated user ID in a single step.
+                IBM-mandatory when CLASSACT(APPL) is active. WSGUEST must be NOPASSWORD,
+                NOOIDCARD, and RESTRICTED. A PERMIT to the APPL profile (Phase 3) is required
+                separately.</description>
+
+            <prereqStep name="setupUsers"/>
+
+            <variableValue name="CYR_OMVS_MODE"        scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_HOME_PARENT_DIR"   scope="instance" noPromptIfSet="true"  required="false"/>
+            <variableValue name="CYR_SUPGROUP"          scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_WSGUEST_GROUP"     scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_WSGUEST_GID"       scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_WSGUEST_USERID"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_WSGUEST_UID"       scope="instance" noPromptIfSet="false" required="false"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/><br/>
+                <b>OMVS ID Assignment Mode: ${instance-CYR_OMVS_MODE}</b><br/>
+                AUTO — RACF assigns GID/UID automatically. WSGUEST GID/UID variables are ignored.<br/>
+                MANUAL — Explicit values from CYR_WSGUEST_GID and CYR_WSGUEST_UID are used.<br/><br/>
+                <b>Home Directory: ${instance-CYR_HOME_PARENT_DIR}/&lt;userid&gt;</b><br/>
+                Default is /u. Override CYR_HOME_PARENT_DIR if your site uses a different base path.<br/><br/>
+                This step runs <b>setup_wsguest.sh</b> which handles all three sub-phases in one operation.<br/><br/>
+                <b>Self-skip check (first):</b><br/>
+                If ${instance-CYR_WSGUEST_GROUP} AND ${instance-CYR_WSGUEST_USERID} both already exist in RACF,
+                this step completes immediately with no RACF changes.<br/><br/>
+                <b>Part 1 — Pre-flight checks (only if WSGUEST is absent):</b><br/>
+                Check 0: WSGUEST GID/UID/user ID must not clash with Angel or Liberty values.<br/>
+                Check 1: WSGUEST group ${instance-CYR_WSGUEST_GROUP} must be absent.<br/>
+                Check 2: WSGUEST GID ${instance-CYR_WSGUEST_GID} must be free.<br/>
+                Check 3: WSGUEST user ${instance-CYR_WSGUEST_USERID} must be absent.<br/><br/>
+                <b>Part 2 — Creation (only runs if ALL checks pass):</b><br/>
+                ADDGROUP ${instance-CYR_WSGUEST_GROUP} SUPGROUP(${instance-CYR_SUPGROUP}) OMVS(GID(${instance-CYR_WSGUEST_GID}))<br/>
+                ADDUSER ${instance-CYR_WSGUEST_USERID} DFLTGRP(${instance-CYR_WSGUEST_GROUP}) NOPASSWORD NOOIDCARD RESTRICTED OMVS(UID(${instance-CYR_WSGUEST_UID}) HOME('${instance-CYR_HOME_PARENT_DIR}/${instance-CYR_WSGUEST_USERID}'))<br/><br/>
+                If pre-flight fails — fix the reported issues and re-run this step.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_wsguest.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 1 WSGUEST complete</successPattern>
+                <failedPattern>RACF-WSGUEST-GID-IN-USE</failedPattern>
+                <failedPattern>RACF-WSGUEST-USERID-CLASH</failedPattern>
+                <failedPattern>RACF-WSGUEST-GID-CLASH</failedPattern>
+                <failedPattern>RACF-ADDUSER-FAILED</failedPattern>
+                <failedPattern>RACF-ERROR</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase1_Identity -->

@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="deployProclibMembers">
+    <title>Deploy MVS Started Task Procedures (PROCLIB)</title>
+    <description>Installs the Liberty Angel procedure (${instance-CYR_angel_proc_name}) and Liberty Server procedure (${instance-CYR_server_proc_name}) into the target PROCLIB dataset (${instance-CYR_proclib_dsname}).</description>
+
+    <step name="deployAngelProc" optional="false">
+        <title>Deploy Angel STC Procedure (${instance-CYR_angel_proc_name})</title>
+        <description>Copies the Angel procedure definition into ${instance-CYR_proclib_dsname}(${instance-CYR_angel_proc_name}).</description>
+        <variableValue name="CYR_proclib_dsname" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_angel_proc_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_liberty_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
+        <instructions substitution="true"><![CDATA[This step copies the Angel STC procedure (${instance-CYR_angel_proc_name}) into the PROCLIB dataset (${instance-CYR_proclib_dsname}).
+
+IMPORTANT - Before clicking Next to submit:
+1. Look at the "Maximum record length" field at the bottom of this page.
+2. If it shows 1,024, change it to 80 before proceeding.
+3. Do NOT click "Edit JCL" - click Next directly.
+
+Failure to set the record length to 80 will cause IEBGENER to fail with IEB319I.]]></instructions>
+        <weight>1</weight>
+        <autoEnable>true</autoEnable>
+        <template>
+            <fileTemplate substitution="true">jcl/create-angel-proc.jcl</fileTemplate>
+            <submitAs>JCL</submitAs>
+            <maxLrecl>80</maxLrecl>
+        </template>
+    </step>
+
+    <step name="deployServerProc" optional="false">
+        <title>Deploy Server STC Procedure (${instance-CYR_server_proc_name})</title>
+        <description>Copies the Server procedure definition into ${instance-CYR_proclib_dsname}(${instance-CYR_server_proc_name}).</description>
+        <prereqStep name="deployAngelProc"/>
+        <variableValue name="CYR_proclib_dsname" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_server_proc_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_server_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_liberty_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_java_home" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_config_dir" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_runtime_dir" scope="instance" noPromptIfSet="false" required="true"/>
+        <instructions substitution="true"><![CDATA[This step copies the Liberty Server STC procedure (${instance-CYR_server_proc_name}) into the PROCLIB dataset (${instance-CYR_proclib_dsname}).
+
+IMPORTANT - Before clicking Next to submit:
+1. Look at the "Maximum record length" field at the bottom of this page.
+2. If it shows 1,024, change it to 80 before proceeding.
+3. Do NOT click "Edit JCL" - click Next directly.
+
+Failure to set the record length to 80 will cause IEBGENER to fail with IEB319I.]]></instructions>
+        <weight>1</weight>
+        <autoEnable>true</autoEnable>
+        <template>
+            <fileTemplate substitution="true">jcl/create-server-proc.jcl</fileTemplate>
+            <submitAs>JCL</submitAs>
+            <maxLrecl>80</maxLrecl>
+        </template>
+    </step>
+
+</step>

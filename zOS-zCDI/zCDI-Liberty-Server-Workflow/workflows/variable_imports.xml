@@ -1,0 +1,469 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 1: Product & Runtime Installation Paths             -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_product_install_dir" visibility="public">
+  <label>Product Installation Directory</label>
+  <abstract>Read-only SMP/E installation root path</abstract>
+  <description>The zFS path where zCDI base product code was installed by SMP/E (e.g. /usr/lpp/IBM/cyr).</description>
+  <category>Installation Paths</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/usr/lpp/IBM/cyr</default>
+  </string>
+</variable>
+
+<variable name="CYR_liberty_install_dir" visibility="public">
+  <label>Liberty Installation Directory</label>
+  <abstract>WebSphere Liberty for z/OS installation root path</abstract>
+  <description>The path to the WebSphere Liberty runtime directory (e.g. /usr/lpp/liberty_zos/current).</description>
+  <category>Installation Paths</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/usr/lpp/liberty_zos/current</default>
+  </string>
+</variable>
+
+<variable name="CYR_java_home" visibility="public">
+  <label>Java Home Directory</label>
+  <abstract>64-bit Java runtime home path</abstract>
+  <description>The path to the 64-bit Java SDK home directory (Java 25+ recommended).</description>
+  <category>Installation Paths</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/usr/lpp/java/J25.0_64</default>
+  </string>
+</variable>
+
+<variable name="CYR_temp_dir" visibility="private">
+  <label>Temporary Directory</label>
+  <abstract>Temp directory for scripts</abstract>
+  <description>Path to a temporary directory for runtime execution.</description>
+  <category>Installation Paths</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/tmp</default>
+  </string>
+</variable>
+
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 2: Filesystem & zFS Storage                         -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_config_dir" visibility="public">
+  <label>Configuration Directory (WLP_USER_DIR)</label>
+  <abstract>Configuration zFS mount point</abstract>
+  <description>The zFS mount point where customer server configurations are located.</description>
+  <category>Filesystem &amp; Storage</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/etc/cyr</default>
+  </string>
+</variable>
+
+<variable name="CYR_runtime_dir" visibility="public">
+  <label>Runtime Output Directory (WLP_OUTPUT_DIR)</label>
+  <abstract>Runtime output zFS mount point</abstract>
+  <description>The zFS mount point where logs, traces, and workareas are written.</description>
+  <category>Filesystem &amp; Storage</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/var/cyr</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 3: Server Instance & Started Tasks (STC)            -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_server_name" visibility="public">
+  <label>Liberty Server Instance Name</label>
+  <abstract>Instance directory and server name</abstract>
+  <description>Name of the Liberty server instance (e.g. CYRLIB or zcdi).</description>
+  <category>Server Instance</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRLIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_server_proc_name" visibility="public">
+  <label>Server STC Procedure Name</label>
+  <abstract>PROCLIB member name for Server STC</abstract>
+  <description>Name of the MVS procedure member in PROCLIB.</description>
+  <category>Server Instance</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRLIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_proclib_dsname" visibility="public">
+  <label>Target PROCLIB Dataset Name</label>
+  <abstract>Target system PROCLIB dataset</abstract>
+  <description>Partitioned dataset name where STC procedures will be installed. Must be in the active JES PROCLIB concatenation.</description>
+  <category>Server Instance</category>
+  <string>
+    <validationType>DSNAME</validationType>
+    <default>USER.PROCLIB</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 4: Angel Process                                    -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_angel_proc_name" visibility="public">
+  <label>Angel Process Name</label>
+  <abstract>PROCLIB member and angel name</abstract>
+  <description>Name of the Liberty Angel started task (e.g. CYRANG).</description>
+  <category>Angel Process</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRANG</default>
+  </string>
+</variable>
+
+<variable name="CYR_angel_user_id" visibility="public">
+  <label>Angel STC User ID</label>
+  <abstract>RACF User ID for Angel</abstract>
+  <description>RACF user ID running the Angel started task.</description>
+  <category>Angel Process</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRUANG</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 5: Network Configuration                            -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_hostname" visibility="public">
+  <label>Server Hostname (FQDN)</label>
+  <abstract>Fully qualified domain name</abstract>
+  <description>Fully qualified domain name or IP address of the z/OS host.</description>
+  <category>Network</category>
+  <string>
+    <default>hostname.example.ibm.com</default>
+  </string>
+</variable>
+
+<variable name="CYR_https_port" visibility="public">
+  <label>Public HTTPS Port</label>
+  <abstract>External TLS port</abstract>
+  <description>Public HTTPS port for Web UI and REST API clients.</description>
+  <category>Network</category>
+  <integer>
+    <minValue>1024</minValue>
+    <maxValue>65535</maxValue>
+    <default>9443</default>
+  </integer>
+</variable>
+
+<variable name="CYR_http_port" visibility="public">
+  <label>Internal HTTP Port</label>
+  <abstract>Localhost microservice port</abstract>
+  <description>Internal HTTP port for localhost microservice inter-communication.</description>
+  <category>Network</category>
+  <integer>
+    <minValue>1024</minValue>
+    <maxValue>65535</maxValue>
+    <default>9080</default>
+  </integer>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 6: Security, RACF & Keystore                        -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_liberty_user_id" visibility="public">
+  <label>Liberty STC User ID</label>
+  <abstract>RACF identity for Server STC</abstract>
+  <description>RACF user ID running the Liberty server STC (keyring owner).</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRULIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_liberty_group" visibility="public">
+  <label>Liberty STC Group</label>
+  <abstract>RACF group for Server STC</abstract>
+  <description>RACF group assigned to the Liberty server STC.</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRGLIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_keyring_name" visibility="public">
+  <label>Keyring Name</label>
+  <abstract>SAF Keyring identifier</abstract>
+  <description>SAF keyring name containing server certificate and trust anchor.</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <default>CYRKLIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_keyring_type" visibility="public">
+  <label>Keystore Type</label>
+  <abstract>JCE Keystore Provider Type</abstract>
+  <description>Keystore provider type (JCEHYBRIDRACFKS or JCERACFKS).</description>
+  <category>Security &amp; SAF</category>
+  <string valueMustBeChoice="true">
+    <choice>JCEHYBRIDRACFKS</choice>
+    <choice>JCERACFKS</choice>
+    <default>JCEHYBRIDRACFKS</default>
+  </string>
+</variable>
+
+<variable name="CYR_ssl_protocol" visibility="public">
+  <label>SSL/TLS Protocol</label>
+  <abstract>TLS protocol version</abstract>
+  <description>TLS protocol level enforced by the server.</description>
+  <category>Security &amp; SAF</category>
+  <string valueMustBeChoice="true">
+    <choice>TLSv1.3</choice>
+    <choice>TLSv1.2</choice>
+    <default>TLSv1.3</default>
+  </string>
+</variable>
+
+<variable name="CYR_saf_realm" visibility="public">
+  <label>SAF Security Realm</label>
+  <abstract>Realm name for safRegistry</abstract>
+  <description>Security realm name (usually the z/OS SYSNAME / SMFID).</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <default>SYSNAME</default>
+  </string>
+</variable>
+
+<variable name="CYR_saf_profile_prefix" visibility="public">
+  <label>SAF Profile Prefix</label>
+  <abstract>Prefix for EJBROLE / APPL classes</abstract>
+  <description>Profile prefix used for SAF authorization checks.</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <default>CYRLIB</default>
+  </string>
+</variable>
+
+<variable name="CYR_racf_admin_group" visibility="public">
+  <label>RACF Admin Group</label>
+  <abstract>Group mapped to ADMIN role</abstract>
+  <description>RACF group assigned the Administrator role in zCDI.</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRZADM</default>
+  </string>
+</variable>
+
+<variable name="CYR_racf_user_group" visibility="public">
+  <label>RACF User Group</label>
+  <abstract>Group mapped to USER role</abstract>
+  <description>RACF group assigned standard User privileges in zCDI.</description>
+  <category>Security &amp; SAF</category>
+  <string>
+    <validationType>USERID</validationType>
+    <default>CYRZUSR</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 7: JWT & Passwords                                  -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_jwt_key_alias" visibility="public">
+  <label>JWT Certificate Label</label>
+  <abstract>Key alias for JWT signature</abstract>
+  <description>Certificate label in keyring used for signing JWT tokens.</description>
+  <category>JWT &amp; Auth</category>
+  <string>
+    <default>CYRZCert_key</default>
+  </string>
+</variable>
+
+<variable name="CYR_jwt_sign_algorithm" visibility="public">
+  <label>JWT Signature Algorithm</label>
+  <abstract>Algorithm for signing JWT</abstract>
+  <description>Cryptographic signature algorithm for JWT tokens.</description>
+  <category>JWT &amp; Auth</category>
+  <string valueMustBeChoice="true">
+    <choice>RS256</choice>
+    <choice>RS512</choice>
+    <default>RS256</default>
+  </string>
+</variable>
+
+<variable name="CYR_aes_encryption_key_label" visibility="public">
+  <label>AES Key Label</label>
+  <abstract>RACF AES key for passwords</abstract>
+  <description>Symmetric AES key label used by Liberty for password encryption.</description>
+  <category>JWT &amp; Auth</category>
+  <string>
+    <default>CYRZCert_aeskey</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 8: Database (Db2 for z/OS)                          -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_db2_host" visibility="public">
+  <label>Db2 Hostname</label>
+  <abstract>Db2 server host</abstract>
+  <description>Hostname or IP address for Db2 communication.</description>
+  <category>Database</category>
+  <string>
+    <default>db2.example.ibm.com</default>
+  </string>
+</variable>
+
+<variable name="CYR_db2_port" visibility="public">
+  <label>Db2 Port</label>
+  <abstract>Db2 TCP port</abstract>
+  <description>TCP port number for Db2 listener.</description>
+  <category>Database</category>
+  <integer>
+    <minValue>1</minValue>
+    <maxValue>65535</maxValue>
+    <default>5000</default>
+  </integer>
+</variable>
+
+<variable name="CYR_db2_subsystem" visibility="public">
+  <label>Db2 Location Name</label>
+  <abstract>Db2 location name</abstract>
+  <description>Db2 location name used in the JDBC Type-4 connection URL.</description>
+  <category>Database</category>
+  <string>
+    <default>DB2</default>
+  </string>
+</variable>
+
+<variable name="CYR_db2_user" visibility="public">
+  <label>Db2 Connection User ID</label>
+  <abstract>Database user ID</abstract>
+  <description>User ID for connecting to the Db2 database.</description>
+  <category>Database</category>
+  <string>
+    <default>dbuser</default>
+  </string>
+</variable>
+
+<variable name="CYR_db2_password" visibility="public">
+  <label>Db2 Password</label>
+  <abstract>Database password (AES-encrypted or plain)</abstract>
+  <description>Password for the Db2 connection user.</description>
+  <category>Database</category>
+  <string>
+    <default>{aes}ANON_ENCRYPTED_DB2_PASSWORD</default>
+  </string>
+</variable>
+
+<variable name="CYR_db2_driver_path" visibility="public">
+  <label>Db2 JDBC Driver Path</label>
+  <abstract>Full path to db2jcc4.jar</abstract>
+  <description>Path to the Db2 Universal Type-4 JDBC driver JAR.</description>
+  <category>Database</category>
+  <string>
+    <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
+    <default>/usr/lpp/db2d10/jdbc/classes/db2jcc4.jar</default>
+  </string>
+</variable>
+
+<variable name="CYR_idm_schema" visibility="private">
+  <label>Db2 Current Schema</label>
+  <abstract>Schema for application tables</abstract>
+  <description>Current SQL schema used for zCDI tables.</description>
+  <category>Database</category>
+  <string>
+    <default>IDM</default>
+  </string>
+</variable>
+
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+<!-- Section 9: JVM Tuning & Downstream Integrations             -->
+<!--+++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+
+<variable name="CYR_jvm_heap_min" visibility="public">
+  <label>JVM Min Heap (-Xms)</label>
+  <abstract>Initial heap allocation</abstract>
+  <description>Initial Java heap size passed to the JVM.</description>
+  <category>JVM &amp; Resources</category>
+  <string>
+    <default>256m</default>
+  </string>
+</variable>
+
+<variable name="CYR_jvm_heap_max" visibility="public">
+  <label>JVM Max Heap (-Xmx)</label>
+  <abstract>Maximum heap allocation</abstract>
+  <description>Maximum Java heap size passed to the JVM.</description>
+  <category>JVM &amp; Resources</category>
+  <string>
+    <default>512m</default>
+  </string>
+</variable>
+
+<variable name="CYR_jvm_hwcca_enabled" visibility="public">
+  <label>Enable Hardware CCA Crypto</label>
+  <abstract>Enable IBMJCECCA via ICSF</abstract>
+  <description>Flag to configure IBMJCECCA provider for hardware cryptographic acceleration.</description>
+  <category>JVM &amp; Resources</category>
+  <string valueMustBeChoice="true">
+    <choice>true</choice>
+    <choice>false</choice>
+    <default>false</default>
+  </string>
+</variable>
+
+<variable name="CYR_cdp_data_receiver_port" visibility="public">
+  <label>Data Receiver Port</label>
+  <abstract>TCP port for CDP Data Receiver</abstract>
+  <description>The TCP port on which Data Receiver listens for streamed data from CDP Data Streamer (e.g. 8999).</description>
+  <category>Integrations</category>
+  <integer>
+    <minValue>1024</minValue>
+    <maxValue>65535</maxValue>
+    <default>8999</default>
+  </integer>
+</variable>
+
+<variable name="CYR_cdp_enable_trace_ssl" visibility="public">
+  <label>Data Receiver Enable Trace SSL</label>
+  <abstract>Enable TLS between Data Receiver and Dynamic Logging</abstract>
+  <description>A specification of whether to enable TLS/SSL between Data Receiver and Dynamic Logging (y or n).</description>
+  <category>Integrations</category>
+  <string valueMustBeChoice="true">
+    <choice>n</choice>
+    <choice>y</choice>
+    <default>n</default>
+  </string>
+</variable>

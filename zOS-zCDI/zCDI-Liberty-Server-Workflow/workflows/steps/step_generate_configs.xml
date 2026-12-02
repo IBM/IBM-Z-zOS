@@ -1,0 +1,56 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="generateServerConfigurations" optional="false">
+    <title>Generate Server Configuration Files</title>
+    <description>Reads skeleton config files from the SMP/E base installation (${instance-CYR_product_install_dir}/base/) and writes bootstrap.properties, server.env (DB2 fields as placeholders), jvm.options, and java.security into the server instance directory. DB2 credentials are applied in the next step (Configure DB2 Connection) once java.security exists.</description>
+    <prereqStep name="provisionDataReceiver"/>
+    <variableValue name="CYR_product_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_config_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_runtime_dir" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_server_name" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_user_id" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_liberty_group" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_angel_proc_name" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_https_port" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_http_port" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_hostname" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_keyring_name" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_keyring_type" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_ssl_protocol" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_saf_realm" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_saf_profile_prefix" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_racf_admin_group" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_racf_user_group" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_jwt_key_alias" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_jwt_sign_algorithm" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_aes_encryption_key_label" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_db2_driver_path" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_idm_schema" scope="instance" noPromptIfSet="false" required="false"/>
+    <variableValue name="CYR_java_home" scope="instance" noPromptIfSet="false" required="true"/>
+    <variableValue name="CYR_jvm_heap_min" scope="instance" noPromptIfSet="false" required="false"/>
+    <variableValue name="CYR_jvm_heap_max" scope="instance" noPromptIfSet="false" required="false"/>
+    <variableValue name="CYR_jvm_hwcca_enabled" scope="instance" noPromptIfSet="false" required="false"/>
+    <instructions substitution="true">Reads skeleton files from ${instance-CYR_product_install_dir}/base/ (installed by SMP/E) and writes bootstrap.properties, server.env (DB2 fields = PLACEHOLDER), jvm.options, and java.security into ${instance-CYR_config_dir}/servers/${instance-CYR_server_name}/. Files are written mode 600 and owned by ${instance-CYR_liberty_user_id}:${instance-CYR_liberty_group}. DB2 credentials and the encoded password are applied in Step 4b (Configure DB2 Connection).</instructions>
+    <weight>1</weight>
+    <autoEnable>true</autoEnable>
+    <template>
+        <fileTemplate substitution="true">scripts/generate-configs.sh</fileTemplate>
+        <submitAs>shell-JCL</submitAs>
+    </template>
+</step>

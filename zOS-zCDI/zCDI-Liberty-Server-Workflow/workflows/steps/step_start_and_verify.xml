@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+-->
+<step name="startAndVerifyServer">
+    <title>Start Server &amp; Verify Operations</title>
+    <description>Provides manual MVS START command instructions for the Angel and Liberty Server STCs, and executes log verification to confirm server startup readiness.</description>
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 6a: Start Angel STC                                             -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <step name="startAngel" optional="false">
+        <title>Start Angel Process (${instance-CYR_angel_proc_name})</title>
+        <description>Provides operator instructions to verify and start the Liberty Angel started task procedure.</description>
+        <variableValue name="CYR_angel_proc_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <instructions substitution="true"><p>
+            <b>Start the Liberty Angel Process:</b><br/><br/>
+            1. First check if the Angel STC is already running from the MVS console / SDSF:<br/>
+            <pre>/D A,${instance-CYR_angel_proc_name}</pre><br/>
+            2. If the Angel STC is NOT running, issue the MVS START command:<br/>
+            <pre>/S ${instance-CYR_angel_proc_name},NAME='${instance-CYR_angel_proc_name}'</pre><br/>
+            3. Verify the Angel initialization message in the syslog / SDSF:<br/>
+            <pre>CWWKB0069I INITIALIZATION IS COMPLETE FOR THE ${instance-CYR_angel_proc_name} ANGEL PROCESS</pre><br/>
+            Once the Angel process is active, proceed to Step 6b.
+        </p></instructions>
+        <weight>1</weight>
+        <autoEnable>true</autoEnable>
+        <template>
+            <inlineTemplate substitution="false">echo "Angel start instructions acknowledged. Ensure ${instance-CYR_angel_proc_name} is active before proceeding."</inlineTemplate>
+            <submitAs>shell-JCL</submitAs>
+        </template>
+    </step>
+
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <!-- Step 6b: Start Liberty Server & Verify Logs                          -->
+    <!--++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++++-->
+    <step name="startAndVerifyLibertyServer" optional="false">
+        <title>Start Liberty Server &amp; Verify Logs</title>
+        <description>Provides operator instructions to start the Liberty Server STC and verifies server readiness by inspecting messages.log.</description>
+        <prereqStep name="startAngel"/>
+        <variableValue name="CYR_server_proc_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_server_name" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_runtime_dir" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_hostname" scope="instance" noPromptIfSet="false" required="true"/>
+        <variableValue name="CYR_https_port" scope="instance" noPromptIfSet="false" required="true"/>
+        <instructions substitution="true"><p>
+            <b>Start Liberty Server &amp; Verify Startup:</b><br/><br/>
+            1. Issue the MVS START command from the console or SDSF:<br/>
+            <pre>/S ${instance-CYR_server_proc_name},PARMS='${instance-CYR_server_name}'</pre><br/>
+            2. Allow a few moments for the server to initialize.<br/>
+            3. Perform this step to execute the verification script which inspects:<br/>
+            <pre>${instance-CYR_runtime_dir}/${instance-CYR_server_name}/logs/messages.log</pre>
+            for the readiness message <code>CWWKF0011I</code>.<br/><br/>
+            Once started and verified, the zCDI UI will be accessible at:<br/>
+            <pre>https://${instance-CYR_hostname}:${instance-CYR_https_port}/zcdi-ui/</pre>
+        </p></instructions>
+        <weight>1</weight>
+        <autoEnable>true</autoEnable>
+        <template>
+            <fileTemplate substitution="true">scripts/verify-server-start.sh</fileTemplate>
+            <submitAs>shell-JCL</submitAs>
+        </template>
+    </step>
+
+</step>
