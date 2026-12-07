@@ -1,0 +1,201 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 4: Keyring and Certificates                */
+/* File: steps/phase4_keyring.xml                                             */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   4a setupCa      : Pre-flight + CA create/verify (merged, MODAL)         */
+/*   4b setupKeyring : Pre-flight + ADDRING + CA connect + permits (merged)   */
+/*   4c setupCert    : Pre-flight + GENCERT SW/HW + connect (merged)         */
+/******************************************************************************/
+-->
+    <step name="phase4_KeyringCert">
+        <title>Phase 4 - RACF Keyring and Certificates</title>
+        <description>Configures the Certificate Authority (CA), creates the Liberty RACF keyring,
+            sets RDATALIB/FACILITY/DIGTRING permissions, and generates the server certificate
+            (Software or Hardware PKDS) signed by the CA.
+            This certificate serves a dual role: JWT token signing and verification
+            (jwtBuilder/jwtConsumer/mpJwt via CYR_jwt_key_alias) and HTTPS/TLS transport security.</description>
+
+        <step name="setupCa" optional="false">
+            <title>Phase 4a: Verify or Create CA Certificate</title>
+            <description>Runs pre-flight checks then acts based on CYR_CA_OPTION.
+                EXISTING: verifies CA label exists in CERTAUTH with TRUST status — no RACF changes made.
+                CREATE: verifies CA label is absent then generates it with RACDCERT CERTAUTH GENCERT.
+                Pre-flight and action are combined — if pre-flight fails no RACF changes are made.</description>
+
+            <prereqStep name="setupEjbrole"/>
+
+            <variableValue name="CYR_CA_OPTION"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CA_LABEL"     scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_OU"      scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_COUNTRY" scope="instance" noPromptIfSet="false" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                DIGTCERT class must be active (SETROPTS CLASSACT(DIGTCERT)).<br/><br/>
+                This step runs <b>setup_ca.sh</b> which performs pre-flight checks and then acts in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any action):</b><br/>
+                Check 1: Input validation — CA label not empty, option is EXISTING or CREATE.<br/>
+                Check 2 (EXISTING): CA label ${instance-CYR_CA_LABEL} must exist in CERTAUTH with TRUST status.<br/>
+                Check 2 (CREATE): CA label ${instance-CYR_CA_LABEL} must be absent in CERTAUTH.<br/><br/>
+                <b>Part 2 — Action (only runs if ALL checks pass):</b><br/>
+                <b>If EXISTING:</b> Prints confirmation — no RACF changes made.<br/>
+                <b>If CREATE:</b> RACDCERT CERTAUTH GENCERT + SETROPTS RACLIST(DIGTCERT) REFRESH + verify.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_ca.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 4 CA complete</successPattern>
+                <failedPattern>RACF-CA-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-CA-ALREADY-EXISTS</failedPattern>
+                <failedPattern>RACF-INVALID-INPUT</failedPattern>
+                <failedPattern>RACF-GENCERT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupKeyring" optional="false">
+            <title>Phase 4b: Verify and Create Liberty RACF Keyring</title>
+            <description>Runs pre-flight checks then creates the Liberty RACF keyring in a single step.
+                Pre-flight verifies: Liberty user exists, CA in CERTAUTH, keyring absent.
+                Only if ALL checks pass does the step proceed to create the keyring,
+                connect the CA, define RDATALIB, permit Liberty user, and refresh.</description>
+
+            <prereqStep name="setupCa"/>
+
+            <variableValue name="CYR_LIBERTY_USERID" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_KEYRING"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_CA_LABEL"       scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                DIGTRING and RDATALIB classes must be active.<br/><br/>
+                This step runs <b>setup_keyring.sh</b> which performs pre-flight checks
+                and then creates the keyring in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any RACF change):</b><br/>
+                Check 1: Liberty user ${instance-CYR_LIBERTY_USERID} exists in RACF.<br/>
+                Check 2: CA certificate ${instance-CYR_CA_LABEL} exists in CERTAUTH.<br/>
+                Check 3: Keyring ${instance-CYR_KEYRING} does not already exist for Liberty user.<br/><br/>
+                <b>Part 2 — Keyring creation (only runs if ALL checks pass):</b><br/>
+                SETROPTS CLASSACT(DIGTRING)<br/>
+                RACDCERT ADDRING(${instance-CYR_KEYRING}) ID(${instance-CYR_LIBERTY_USERID})<br/>
+                RACDCERT CONNECT(CERTAUTH LABEL('${instance-CYR_CA_LABEL}') RING(${instance-CYR_KEYRING}) USAGE(CERTAUTH))<br/>
+                RDEFINE RDATALIB ${instance-CYR_LIBERTY_USERID}.${instance-CYR_KEYRING}.LST UACC(NONE)<br/>
+                PERMIT ${instance-CYR_LIBERTY_USERID}.${instance-CYR_KEYRING}.LST CLASS(RDATALIB) ID(${instance-CYR_LIBERTY_USERID}) ACCESS(READ)<br/>
+                PERMIT IRR.DIGTCERT.LISTRING CLASS(FACILITY) ID(${instance-CYR_LIBERTY_USERID}) ACCESS(READ)<br/>
+                SETROPTS RACLIST(RDATALIB FACILITY DIGTRING) REFRESH
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_keyring.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 4 Keyring complete</successPattern>
+                <failedPattern>RACF-USER-MISSING</failedPattern>
+                <failedPattern>RACF-CA-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-RING-ALREADY-EXISTS</failedPattern>
+                <failedPattern>RACF-ADDRING-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupCert" optional="false">
+            <title>Phase 4c: Verify and Generate Certificate (JWT &amp; TLS)</title>
+            <description>Runs pre-flight checks then generates and connects the server certificate
+                (Software or Hardware PKDS) in a single step based on CYR_KEY_STORAGE.
+                Pre-flight verifies: keyring exists, input valid, cert label absent.
+                This certificate is used for JWT token signing/verification (KEYUSAGE DOCSIGN)
+                and HTTPS/TLS server handshakes (KEYUSAGE HANDSHAKE).
+                For HARDWARE mode, it also defines the CSFKEYS profile for the PKDS key label.</description>
+
+            <prereqStep name="setupKeyring"/>
+
+            <variableValue name="CYR_LIBERTY_USERID"     scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"      scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_KEYRING"            scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_CA_LABEL"           scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_KEY_STORAGE"        scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_LABEL_SW"      scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_LABEL_HW"      scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_CERT_PKDS"          scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_CERT_CN"            scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_SAN_DOMAIN"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_SAN_DOMAIN_LC" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_SAN_IP"        scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_CERT_OU"            scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_CERT_COUNTRY"       scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_CERT_NOTAFTER"      scope="instance" noPromptIfSet="false" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                DIGTCERT class must be active. If CYR_KEY_STORAGE=HARDWARE, CSFKEYS class must also be active.<br/><br/>
+                This step runs <b>setup_cert.sh</b> which performs pre-flight checks
+                and then generates the certificate in one operation.<br/><br/>
+                <b>Certificate Purpose (Dual Role):</b><br/>
+                1. <b>JWT Token Signing &amp; Verification:</b> Used by Liberty jwtBuilder, jwtConsumer, and mpJwt features (handed off as CYR_jwt_key_alias). Required KEYUSAGE: DOCSIGN.<br/>
+                2. <b>HTTPS / TLS Handshake:</b> Used by Liberty defaultSSLConfig for secure client browser and API transport. Required KEYUSAGE: HANDSHAKE.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before GENCERT):</b><br/>
+                Check 1: Keyring ${instance-CYR_KEYRING} exists for ${instance-CYR_LIBERTY_USERID}.<br/>
+                Check 2: Input validation — Storage mode (SOFTWARE or HARDWARE) and NOTAFTER date valid.<br/>
+                Check 3: Target certificate label absent under ${instance-CYR_LIBERTY_USERID}.<br/><br/>
+                <b>Part 2 — Certificate generation (only runs if ALL checks pass):</b><br/>
+                Storage Mode: ${instance-CYR_KEY_STORAGE}<br/>
+                CA Label: ${instance-CYR_CA_LABEL} — Common Name: ${instance-CYR_CERT_CN} — Not After: ${instance-CYR_CERT_NOTAFTER}<br/><br/>
+                <b>Subject Alternative Names (SAN / ALTNAME):</b><br/>
+                DOMAIN (mixed-case): ${instance-CYR_CERT_SAN_DOMAIN}<br/>
+                DOMAIN (lowercase) : ${instance-CYR_CERT_SAN_DOMAIN_LC}<br/>
+                IP Address         : ${instance-CYR_CERT_SAN_IP}<br/>
+                Both DOMAIN variants are included because some Java TLS stacks and browsers
+                compare the hostname string exactly as typed — including both forms ensures
+                connections succeed whether the URL is entered in mixed-case or lowercase.
+                The IP entry covers clients that connect directly via IP address.<br/><br/>
+                - If SOFTWARE: RACDCERT GENCERT ALTNAME(DOMAIN DOMAIN IP) KEYUSAGE(HANDSHAKE DOCSIGN) withlabel '${instance-CYR_CERT_LABEL_SW}' + CONNECT (DEFAULT).<br/>
+                - If HARDWARE: RACDCERT GENCERT ALTNAME(DOMAIN DOMAIN IP) RSA(PKDS('${instance-CYR_CERT_PKDS}')) KEYUSAGE(HANDSHAKE DOCSIGN) withlabel '${instance-CYR_CERT_LABEL_HW}' + CONNECT (DEFAULT) + CSFKEYS profile.<br/>
+                - SETROPTS RACLIST(DIGTCERT) REFRESH.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_cert.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 4 Cert complete</successPattern>
+                <failedPattern>RACF-RING-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-CERT-ALREADY-EXISTS</failedPattern>
+                <failedPattern>RACF-INVALID-INPUT</failedPattern>
+                <failedPattern>RACF-GENCERT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase4_KeyringCert -->

@@ -1,0 +1,111 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 6: AES Password Encryption Key             */
+/* File: steps/phase6_aes.xml                                                 */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   6a setupAes : Pre-flight + GENCERT KEYUSAGE(HANDSHAKE DATAENCRYPT) + CONNECT (merged) */
+/******************************************************************************/
+-->
+    <step name="phase6_AESKey">
+        <title>Phase 6 - AES Key: Liberty Password Encryption Key</title>
+        <description>Generates the Liberty AES password encryption key in RACF and
+            connects it to the Liberty keyring. Used by Liberty zosPasswordEncryptionKey
+            feature to decrypt {aes} encoded passwords in server.env at startup.</description>
+
+        <step name="setupAes" optional="false">
+            <title>Phase 6a: Verify and Generate AES Password Key</title>
+            <description>Runs pre-flight checks then generates the AES key certificate and
+                connects it to the Liberty keyring in a single step. Pre-flight verifies:
+                keyring exists, AES key label absent. Only if ALL checks pass does the step
+                proceed to GENCERT. After this step the operator must run securityUtility
+                encode on z/OS USS to generate the {aes} password string.</description>
+
+            <prereqStep name="setupIcsf"/>
+
+            <variableValue name="CYR_LIBERTY_USERID" scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"  scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_KEYRING"        scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_KEY_STORAGE"    scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_AES_LABEL"      scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_AES_PKDS"       scope="instance" noPromptIfSet="false" required="false"/>
+            <variableValue name="CYR_CERT_OU"        scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_CERT_COUNTRY"   scope="instance" noPromptIfSet="true"  required="true"/>
+            <variableValue name="CYR_WLP_HOME"       scope="instance" noPromptIfSet="true"  required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                DIGTCERT and DIGTRING classes must be active. If CYR_KEY_STORAGE=HARDWARE, CSFKEYS class must also be active.<br/><br/>
+                This step runs <b>setup_aes.sh</b> which performs pre-flight checks
+                and then generates the AES key in one operation based on CYR_KEY_STORAGE.<br/><br/>
+                <b>Purpose:</b> Liberty's zosPasswordEncryptionKey feature uses this key to encrypt and decrypt<br/>
+                passwords stored as {aes}... strings in server.env (e.g. DB2 password).<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before GENCERT):</b><br/>
+                Check 1: Keyring ${instance-CYR_KEYRING} ID(${instance-CYR_LIBERTY_USERID}) must exist.<br/>
+                Check 2: AES key label ${instance-CYR_AES_LABEL} must be absent under ${instance-CYR_LIBERTY_USERID}.<br/><br/>
+                <b>Part 2 — AES key generation (only runs if ALL checks pass):</b><br/>
+                Storage Mode: ${instance-CYR_KEY_STORAGE}<br/>
+                - If SOFTWARE: RACDCERT GENCERT ID(${instance-CYR_LIBERTY_USERID}) KEYUSAGE(HANDSHAKE DATAENCRYPT) WITHLABEL('${instance-CYR_AES_LABEL}')<br/>
+                - If HARDWARE: RACDCERT GENCERT ID(${instance-CYR_LIBERTY_USERID}) RSA(PKDS('${instance-CYR_AES_PKDS}')) KEYUSAGE(HANDSHAKE DATAENCRYPT) WITHLABEL('${instance-CYR_AES_LABEL}') + CSFKEYS profile (${instance-CYR_AES_PKDS})<br/>
+                Step B: RACDCERT ID(${instance-CYR_LIBERTY_USERID}) CONNECT(LABEL('${instance-CYR_AES_LABEL}') RING(${instance-CYR_KEYRING}) USAGE(PERSONAL))<br/>
+                Step C: SETROPTS RACLIST(DIGTRING DIGTCERT) REFRESH<br/><br/>
+                <b>After this step — operator action required on z/OS USS:</b><br/>
+                Storage mode for this run: <b>${instance-CYR_KEY_STORAGE}</b><br/><br/>
+
+                <b>If CYR_KEY_STORAGE = SOFTWARE:</b><br/>
+                Run this now — no java.security needed for SOFTWARE mode.<br/><br/>
+                export WLP_HOME=${instance-CYR_WLP_HOME}<br/>
+                &#36;WLP_HOME/bin/securityUtility encode \<br/>
+                  --encoding=aes \<br/>
+                  --keyring=safkeyringjce://${instance-CYR_LIBERTY_USERID}/${instance-CYR_KEYRING} \<br/>
+                  --keyringType=JCERACFKS \<br/>
+                  --keyLabel=${instance-CYR_AES_LABEL} \<br/>
+                  &lt;DB2_PASSWORD&gt;<br/><br/>
+                Copy the {aes}... output into CYR_db2_password in zcdi_install.properties.<br/><br/>
+
+                <b>If CYR_KEY_STORAGE = HARDWARE:</b><br/>
+                Do NOT run encode here. The java.security file required by JCEHYBRIDRACFKS<br/>
+                does not exist yet — it is generated by Liberty provisioning workflow Step 4a.<br/>
+                The encode command will be shown and run in Liberty workflow Step 4b<br/>
+                (Configure DB2 Connection) once java.security exists.<br/><br/>
+                For now, enter any temporary placeholder for CYR_db2_password in<br/>
+                zcdi_install.properties — Step 4b will prompt for the real {aes}... value.<br/><br/>
+
+                <b>WARNING:</b> Never use --key=${instance-CYR_AES_LABEL} (raw string).<br/>
+                Always use --keyring + --keyringType + --keyLabel.<br/>
+                The {aes} string is tied to the keyring type — Liberty server.xml keyStore type must match.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_aes.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 6 AES complete</successPattern>
+                <failedPattern>RACF-RING-NOT-FOUND</failedPattern>
+                <failedPattern>RACF-AES-KEY-EXISTS</failedPattern>
+                <failedPattern>RACF-GENCERT-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase6_AESKey -->

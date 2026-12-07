@@ -1,0 +1,135 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 3: Application Security (APPL + EJBROLE)  */
+/* File: steps/phase3_app_security.xml                                        */
+/*                                                                            */
+/* Steps:                                                                     */
+/*   3a setupAppl    : Pre-flight checks + RDEFINE APPL + PERMITs (merged)   */
+/*   3b setupEjbrole : Pre-flight checks + RDEFINE EJBROLE + PERMITs (merged)*/
+/******************************************************************************/
+-->
+    <step name="phase3_AppSecurity">
+        <title>Phase 3 - APPL and EJBROLE Profiles</title>
+        <description>Defines the APPL profile to restrict the Liberty authentication domain,
+            activates CLASSACT(APPL), permits admin group, user group, and WSGUEST.
+            Then defines EJBROLE profiles for Java role-based access control.
+            All steps include pre-flight checks to prevent duplicate RACF objects.</description>
+
+        <step name="setupAppl" optional="false">
+            <title>Phase 3a: Verify and Define APPL Profile</title>
+            <description>Runs pre-flight checks then defines the APPL profile in a single step.
+                Pre-flight verifies: APPL profile absent, WSGUEST user present, admin and user
+                groups present. Only if ALL checks pass does the step proceed to RDEFINE.
+                The WSGUEST PERMIT is mandatory — without it Liberty refuses all
+                unauthenticated requests and ICH408I floods the RACF log.</description>
+
+            <prereqStep name="setupWsguest"/>
+
+            <variableValue name="CYR_SAF_PREFIX"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_WSGUEST_USERID" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ADMIN_GROUP"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_USER_GROUP"     scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                APPL class must be active (SETROPTS CLASSACT(APPL)).<br/><br/>
+                This step runs <b>setup_appl.sh</b> which performs pre-flight checks
+                and then creates the APPL profile in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any RDEFINE):</b><br/>
+                Check 1: APPL profile ${instance-CYR_SAF_PREFIX} must be absent.<br/>
+                Check 2: WSGUEST user ${instance-CYR_WSGUEST_USERID} must exist.<br/>
+                Check 3: Admin group ${instance-CYR_ADMIN_GROUP} and User group ${instance-CYR_USER_GROUP} must exist.<br/><br/>
+                <b>Part 2 — APPL creation (only runs if ALL checks pass):</b><br/>
+                RDEFINE APPL ${instance-CYR_SAF_PREFIX} UACC(NONE)<br/>
+                SETROPTS CLASSACT(APPL)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX} CLASS(APPL) ID(${instance-CYR_ADMIN_GROUP}) ACCESS(READ)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX} CLASS(APPL) ID(${instance-CYR_USER_GROUP}) ACCESS(READ)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX} CLASS(APPL) ID(${instance-CYR_WSGUEST_USERID}) ACCESS(READ)<br/>
+                SETROPTS RACLIST(APPL) REFRESH<br/><br/>
+                <b>Important:</b> The WSGUEST PERMIT (${instance-CYR_WSGUEST_USERID}) is mandatory.
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_appl.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 3 APPL complete</successPattern>
+                <failedPattern>RACF-APPL-EXISTS</failedPattern>
+                <failedPattern>RACF-WSGUEST-MISSING</failedPattern>
+                <failedPattern>RACF-GROUP-MISSING</failedPattern>
+                <failedPattern>RACF-RDEFINE-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+        <step name="setupEjbrole" optional="false">
+            <title>Phase 3b: Verify and Define EJBROLE Profiles</title>
+            <description>Runs pre-flight checks then defines ADMIN and USER EJBROLE profiles
+                in a single step. Pre-flight verifies: both EJBROLE profiles absent, admin and
+                user groups present. Only if ALL checks pass does the step proceed to RDEFINE.
+                Admin group receives READ on both ADMIN and USER profiles — this allows
+                admins to access all user-protected endpoints.</description>
+
+            <prereqStep name="setupAppl"/>
+
+            <variableValue name="CYR_SAF_PREFIX"  scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_APPL_NAME"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ADMIN_GROUP" scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_USER_GROUP"  scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>Prerequisites:</b><br/>
+                Executor must have RACF SPECIAL attribute.<br/>
+                EJBROLE class must be active (SETROPTS CLASSACT(EJBROLE)).<br/><br/>
+                This step runs <b>setup_ejbrole.sh</b> which performs pre-flight checks
+                and then creates both EJBROLE profiles in one operation.<br/><br/>
+                <b>Part 1 — Pre-flight checks (must all pass before any RDEFINE):</b><br/>
+                Check 1: EJBROLE ADMIN profile ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.ADMIN must be absent.<br/>
+                Check 2: EJBROLE USER profile ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.USER must be absent.<br/>
+                Check 3: Admin group ${instance-CYR_ADMIN_GROUP} and User group ${instance-CYR_USER_GROUP} must exist.<br/><br/>
+                <b>Part 2 — EJBROLE creation (only runs if ALL checks pass):</b><br/>
+                SETROPTS GENERIC(EJBROLE)<br/>
+                RDEFINE EJBROLE ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.ADMIN UACC(NONE)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.ADMIN CLASS(EJBROLE) ID(${instance-CYR_ADMIN_GROUP}) ACCESS(READ)<br/>
+                RDEFINE EJBROLE ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.USER UACC(NONE)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.USER CLASS(EJBROLE) ID(${instance-CYR_USER_GROUP}) ACCESS(READ)<br/>
+                PERMIT ${instance-CYR_SAF_PREFIX}.${instance-CYR_APPL_NAME}.USER CLASS(EJBROLE) ID(${instance-CYR_ADMIN_GROUP}) ACCESS(READ)<br/>
+                SETROPTS RACLIST(EJBROLE) REFRESH
+            </p></instructions>
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+
+            <template>
+                <fileTemplate substitution="true">scripts/setup_ejbrole.sh</fileTemplate>
+                <submitAs>TSO-UNIX-shell</submitAs>
+                <successPattern>Phase 3 EJBROLE complete</successPattern>
+                <failedPattern>RACF-EJBROLE-EXISTS</failedPattern>
+                <failedPattern>RACF-GROUP-MISSING</failedPattern>
+                <failedPattern>RACF-RDEFINE-FAILED</failedPattern>
+                <failedPattern>RACF-PREFLIGHT-FAILED</failedPattern>
+            </template>
+        </step>
+
+    </step>
+    <!-- END phase3_AppSecurity -->

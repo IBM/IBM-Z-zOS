@@ -1,0 +1,135 @@
+<!--
+/*                                                                   */
+/* Copyright 2026 IBM Corp.                                          */
+/*                                                                   */
+/* Licensed under the Apache License, Version 2.0 (the "License");   */
+/* you may not use this file except in compliance with the License.  */
+/* You may obtain a copy of the License at                           */
+/*                                                                   */
+/* http://www.apache.org/licenses/LICENSE-2.0                        */
+/*                                                                   */
+/* Unless required by applicable law or agreed to in writing,        */
+/* software distributed under the License is distributed on an       */
+/* "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND,      */
+/* either express or implied. See the License for the specific       */
+/* language governing permissions and limitations under the License. */
+/*                                                                   */
+/******************************************************************************/
+/* CYR Liberty RACF Setup - Phase 8: Liberty Workflow Handoff Summary        */
+/* File: steps/phase8_liberty_handoff.xml                                    */
+/*                                                                            */
+/* Instruction-only step — no script, no RACF commands.                      */
+/* Displays the values established by this workflow that must be entered      */
+/* into the Liberty provisioning workflow (provisionZcdiServer.xml).         */
+/******************************************************************************/
+-->
+    <step name="phase8_LibertyHandoff">
+        <title>Phase 8 - Liberty Workflow Handoff: Values to carry forward</title>
+        <description>Instruction-only summary. No RACF commands are issued.
+            Lists every value created by this workflow that must be entered
+            into the Liberty provisioning workflow before it is run.</description>
+
+        <step name="libertyHandoffSummary" optional="false">
+            <title>Phase 8: Record values for Liberty Provisioning Workflow</title>
+            <description>Displays all RACF objects created by this workflow
+                that the Liberty provisioning workflow requires as input.
+                Record these values and enter them into zcdi_install.properties
+                before running the Liberty workflow.</description>
+
+            <prereqStep name="setupAppUser"/>
+
+            <variableValue name="CYR_LIBERTY_USERID"   scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_USERID"     scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_GROUP"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ADMIN_GROUP"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_USER_GROUP"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_ANGEL_STC"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_LIBERTY_STC"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_SAF_PREFIX"       scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_KEYRING"          scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_KEY_STORAGE"      scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_CERT_LABEL_SW"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_CERT_LABEL_HW"    scope="instance" noPromptIfSet="true" required="false"/>
+            <variableValue name="CYR_AES_LABEL"        scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_AES_PKDS"         scope="instance" noPromptIfSet="true" required="false"/>
+            <variableValue name="CYR_WLP_HOME"         scope="instance" noPromptIfSet="true" required="true"/>
+
+            <instructions substitution="true"><p>
+                <b>RACF Setup is complete. All phases 1-7 have been run successfully.</b><br/><br/>
+
+                Before running the <b>Liberty Provisioning Workflow</b> (provisionZcdiServer.xml),
+                record the values below and enter them into <b>zcdi_install.properties</b>.<br/><br/>
+
+                <b>--- Liberty Workflow Handoff: Values from this RACF setup ---</b><br/><br/>
+
+                <b>Section: Identity (Phase 1)</b><br/>
+                Liberty property: CYR_liberty_user_id<br/>
+                Value           : <b>${instance-CYR_LIBERTY_USERID}</b><br/><br/>
+                Liberty property: CYR_angel_user_id<br/>
+                Value           : <b>${instance-CYR_ANGEL_USERID}</b><br/><br/>
+                Liberty property: CYR_liberty_group<br/>
+                Value           : <b>${instance-CYR_LIBERTY_GROUP}</b><br/><br/>
+                Liberty property: CYR_racf_admin_group<br/>
+                Value           : <b>${instance-CYR_ADMIN_GROUP}</b><br/><br/>
+                Liberty property: CYR_racf_user_group<br/>
+                Value           : <b>${instance-CYR_USER_GROUP}</b><br/><br/>
+
+                <b>Section: Started Tasks (Phase 2)</b><br/>
+                Liberty property: CYR_angel_proc_name<br/>
+                Value           : <b>${instance-CYR_ANGEL_STC}</b><br/><br/>
+                Liberty property: CYR_server_proc_name<br/>
+                Value           : <b>${instance-CYR_LIBERTY_STC}</b><br/><br/>
+                Liberty property: CYR_saf_profile_prefix<br/>
+                Value           : <b>${instance-CYR_SAF_PREFIX}</b><br/><br/>
+
+                <b>Section: Keyring and Certificates (Phase 4)</b><br/>
+                Liberty property: CYR_keyring_name<br/>
+                Value           : <b>${instance-CYR_KEYRING}</b><br/><br/>
+                Storage Mode    : <b>${instance-CYR_KEY_STORAGE}</b><br/>
+                Liberty property: CYR_jwt_key_alias<br/>
+                If SOFTWARE     : <b>${instance-CYR_CERT_LABEL_SW}</b><br/>
+                If HARDWARE     : <b>${instance-CYR_CERT_LABEL_HW}</b><br/><br/>
+
+                <b>Section: AES Password Encryption Key (Phase 6)</b><br/>
+                Liberty property: CYR_aes_encryption_key_label<br/>
+                Value           : <b>${instance-CYR_AES_LABEL}</b><br/><br/>
+                Storage mode used: <b>${instance-CYR_KEY_STORAGE}</b><br/>
+                Liberty property: CYR_keyring_type<br/>
+                If SOFTWARE     : <b>JCERACFKS</b><br/>
+                If HARDWARE     : <b>JCEHYBRIDRACFKS</b> (recommended) or JCECCARACFKS<br/><br/>
+
+                <b>Section: AES Password Encoding</b><br/><br/>
+
+                <b>If CYR_KEY_STORAGE = SOFTWARE — run encode now:</b><br/>
+                java.security is not needed for SOFTWARE mode. Run this on z/OS USS:<br/><br/>
+                export WLP_HOME=${instance-CYR_WLP_HOME}<br/>
+                &#36;WLP_HOME/bin/securityUtility encode \<br/>
+                  --encoding=aes \<br/>
+                  --keyring=safkeyringjce://${instance-CYR_LIBERTY_USERID}/${instance-CYR_KEYRING} \<br/>
+                  --keyringType=JCERACFKS \<br/>
+                  --keyLabel=${instance-CYR_AES_LABEL} \<br/>
+                  &lt;DB2_PASSWORD&gt;<br/><br/>
+                Copy the {aes}... output into CYR_db2_password in zcdi_install.properties.<br/><br/>
+
+                <b>If CYR_KEY_STORAGE = HARDWARE — do NOT run encode here:</b><br/>
+                java.security does not exist yet. It is generated by Liberty workflow Step 4a.<br/>
+                The encode command is shown in Liberty workflow Step 4b (Configure DB2 Connection)<br/>
+                once java.security exists. Enter a placeholder for CYR_db2_password for now —<br/>
+                Step 4b will prompt for the real {aes}... value before it patches server.env.<br/><br/>
+
+                <b>Next step:</b><br/>
+                1. Open <b>zcdi_install.properties</b> in the Liberty workflow<br/>
+                2. Enter the values above into the matching Liberty properties<br/>
+                3. SOFTWARE: set CYR_db2_password to the {aes}... string generated above<br/>
+                4. Run the Liberty Provisioning Workflow (provisionZcdiServer.xml)<br/>
+                5. HARDWARE: encode command will appear in Liberty Step 4b<br/>
+            </p></instructions>
+
+            <weight>1</weight>
+            <skills>z/OS Security Administration</skills>
+            <autoEnable>true</autoEnable>
+            <canMarkAsFailed>false</canMarkAsFailed>
+        </step>
+
+    </step>
+    <!-- END phase8_LibertyHandoff -->
