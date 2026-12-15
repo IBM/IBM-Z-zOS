@@ -192,10 +192,10 @@
     <variable name="CYR_WSGUEST_GROUP" scope="instance" visibility="public">
         <label>WSGUEST Exclusive RACF Group</label>
         <abstract>Exclusive RACF group for the WSGUEST unauthenticated user (e.g. WSGUESTG)</abstract>
-        <description>Must have NO other members. Liberty maps all unauthenticated HTTP
-            requests to CYR_WSGUEST_USERID, and RACF uses this exclusive group to
-            limit access. Required when CLASSACT(APPL) is active. Must not already
-            exist in RACF.</description>
+        <description>Default group for CYR_WSGUEST_USERID; should be dedicated to WSGUEST; do not use a group that has other members.
+            Liberty maps all unauthenticated HTTP requests to CYR_WSGUEST_USERID. Required when CLASSACT(APPL) is active.
+            If the group already exists in RACF it is reused as-is; if it does not exist
+            it is created (only when CYR_WSGUEST_USERID is also absent).</description>
         <category>Liberty WSGUEST</category>
         <string>
             <validationType>GROUP</validationType>
@@ -220,7 +220,7 @@
             unauthenticated HTTP requests to this user ID. Must be NOPASSWORD,
             NOOIDCARD, and RESTRICTED. Without a PERMIT to the APPL profile
             (Phase 5) Liberty refuses all requests and ICH408I floods the log.
-            Must not already exist in RACF.</description>
+            If the user already exists in RACF the Phase 1c step is skipped.</description>
         <category>Liberty WSGUEST</category>
         <string>
             <validationType>USERID</validationType>

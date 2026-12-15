@@ -62,7 +62,8 @@ if ! grep -q "API_DB_HOST=PLACEHOLDER" "${d}{SERVER_ENV}"; then
 fi
 
 # Patch DB2 fields using same sedstring pattern as generate-configs.sh
-# Redirect to new file then chtag — same approach that works in Step 4a
+# Write to a temp file, then overwrite server.env IN PLACE (not mv) so the
+# owner/group/mode/tag set by Step 4a are preserved.
 sedstring="s#API_DB_HOST=PLACEHOLDER#API_DB_HOST=${d}{DB2_HOST}#g;"
 sedstring="${d}{sedstring} s#API_DB_PORT=PLACEHOLDER#API_DB_PORT=${d}{DB2_PORT}#g;"
 sedstring="${d}{sedstring} s#CRYPTO_DB_NAME=PLACEHOLDER#CRYPTO_DB_NAME=${d}{DB2_SUBSYSTEM}#g;"
@@ -76,9 +77,13 @@ if [ ${d}? -ne 0 ]; then
     exit 8
 fi
 
-chtag -t -c IBM-1047 "${d}{SERVER_ENV}.new"
-mv "${d}{SERVER_ENV}.new" "${d}{SERVER_ENV}"
-chmod 600 "${d}{SERVER_ENV}"
+cat "${d}{SERVER_ENV}.new" > "${d}{SERVER_ENV}"
+if [ ${d}? -ne 0 ]; then
+    echo "ERROR: Failed to write updated configuration to ${d}{SERVER_ENV}"
+    rm -f "${d}{SERVER_ENV}.new"
+    exit 8
+fi
+rm -f "${d}{SERVER_ENV}.new"
 
 echo "DB2 configuration complete"
 echo "  server.env updated: ${d}{SERVER_ENV}"

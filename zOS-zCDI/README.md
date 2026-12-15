@@ -10,7 +10,7 @@ A detailed documentation of how to use the installation workflows can be found i
 - RACF as the security manager
 - zCDI installed through SMP/E (`/usr/lpp/IBM/cyr` by default), including the `base` directory with `server.xml`, `apps`, and the Data Receiver assets in `base/DR`
 - WebSphere Liberty for z/OS installed
-- 64-bit Java 17 or later is required, and Java 25 or later is recommended. The Liberty workflow checks only that `<CYR_java_home>/bin/java` exists and is executable and prints its version. It does not verify the Java version or that it is 64-bit.
+- 64-bit Java 25 or later is required. The Liberty workflow checks that `<CYR_java_home>/bin/java` exists and is executable, and fails if the Java version is earlier than 25. It does not verify that Java is 64-bit.
 - Db2 for z/OS V13 or later, with the zCDI SQL members uploaded to the dataset named in `CYR_SQL_PDS`
 - ICSF and the IBM-supplied CSFSERV profiles, if you use HARDWARE key storage (`CYR_KEY_STORAGE=HARDWARE`)
 - A target PROCLIB dataset (`CYR_proclib_dsname`) that is in the active JES PROCLIB concatenation

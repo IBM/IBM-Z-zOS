@@ -57,7 +57,7 @@ sedstring="s#com.ibm.ws.zos.core.angelName=.*#com.ibm.ws.zos.core.angelName=${in
 
 sed -e "${d}{sedstring}" "${d}{BASE_DIR}/bootstrap.properties" > "${d}{TARGET_DIR}/bootstrap.properties"
 if [ ${d}? -ne 0 ]; then echo "ERROR: Failed to write bootstrap.properties"; exit 8; fi
-chtag -t -c IBM-1047 "${d}{TARGET_DIR}/bootstrap.properties"
+chtag -t -c IBM-1047 "${d}{TARGET_DIR}/bootstrap.properties" || { echo "ERROR: Failed to tag bootstrap.properties"; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -113,7 +113,7 @@ sedstring="${d}{sedstring} s#CDP_STAGING_DIRECTORY=.*#CDP_STAGING_DIRECTORY=${d}
 
 sed -e "${d}{sedstring}" "${d}{BASE_DIR}/server.env" > "${d}{TARGET_DIR}/server.env"
 if [ ${d}? -ne 0 ]; then echo "ERROR: Failed to write server.env"; exit 8; fi
-chtag -t -c IBM-1047 "${d}{TARGET_DIR}/server.env"
+chtag -t -c IBM-1047 "${d}{TARGET_DIR}/server.env" || { echo "ERROR: Failed to tag server.env"; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -132,7 +132,7 @@ sedstring="${d}{sedstring} s#-Dcom.ibm.crypto.provider.DoHWCCA=.*#-Dcom.ibm.cryp
 
 sed -e "${d}{sedstring}" "${d}{BASE_DIR}/jvm.options" > "${d}{TARGET_DIR}/jvm.options"
 if [ ${d}? -ne 0 ]; then echo "ERROR: Failed to write jvm.options"; exit 8; fi
-chtag -t -c IBM-1047 "${d}{TARGET_DIR}/jvm.options"
+chtag -t -c IBM-1047 "${d}{TARGET_DIR}/jvm.options" || { echo "ERROR: Failed to tag jvm.options"; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -146,7 +146,7 @@ fi
 
 cp "${d}{BASE_DIR}/java.security" "${d}{TARGET_DIR}/java.security"
 if [ ${d}? -ne 0 ]; then echo "ERROR: Failed to copy java.security"; exit 8; fi
-chtag -t -c IBM-1047 "${d}{TARGET_DIR}/java.security"
+chtag -t -c IBM-1047 "${d}{TARGET_DIR}/java.security" || { echo "ERROR: Failed to tag java.security"; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -156,10 +156,9 @@ echo "OK"
 echo "Setting config file permissions (${d}{STC_USER}:${d}{STC_GROUP})..."
 
 for f in bootstrap.properties server.env jvm.options java.security; do
-    chmod 600 "${d}{TARGET_DIR}/${d}{f}"
+    chown "${d}{STC_USER}:${d}{STC_GROUP}" "${d}{TARGET_DIR}/${d}{f}" || { echo "ERROR: Failed to set ownership on ${d}{TARGET_DIR}/${d}{f}"; exit 8; }
+    chmod 600 "${d}{TARGET_DIR}/${d}{f}" || { echo "ERROR: Failed to set permissions on ${d}{TARGET_DIR}/${d}{f}"; exit 8; }
 done
-
-chown -R ${d}{STC_USER}:${d}{STC_GROUP} "${d}{TARGET_DIR}"
 
 echo "=================================================================="
 echo "Configuration files generated and secured successfully."

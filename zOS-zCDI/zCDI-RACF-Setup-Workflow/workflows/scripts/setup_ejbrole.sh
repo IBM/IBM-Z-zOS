@@ -80,7 +80,7 @@ echo ""
 echo "  [CHECK 1] EJBROLE ADMIN profile (must be absent - CYR-specific)"
 echo "  ----------------------------------------"
 
-tsocmd "RLIST EJBROLE $ADMIN_PROF"
+tsocmd "RLIST EJBROLE $ADMIN_PROF NOGENERIC"
 echo $? > "$RCFILE"
 ADMIN_RC=$(cat "$RCFILE")
 rm -f "$RCFILE"
@@ -108,7 +108,7 @@ echo ""
 echo "  [CHECK 2] EJBROLE USER profile (must be absent - CYR-specific)"
 echo "  ----------------------------------------"
 
-tsocmd "RLIST EJBROLE $USER_PROF"
+tsocmd "RLIST EJBROLE $USER_PROF NOGENERIC"
 echo $? > "$RCFILE"
 USER_RC=$(cat "$RCFILE")
 rm -f "$RCFILE"

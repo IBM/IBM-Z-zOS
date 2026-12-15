@@ -33,28 +33,16 @@ echo "=================================================================="
 
 # Config side only - Liberty manages its own runtime output directory
 # under ${WLP_OUTPUT_DIR}/${server.name} — do NOT pre-create it here.
-mkdir -p "${d}{SERVER_CONFIG_PATH}/configDropins/overrides"
-mkdir -p "${d}{SERVER_CONFIG_PATH}/workarea"
-mkdir -p "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}/report"
-
-if [ ${d}? -ne 0 ]; then
-    echo "ERROR: Failed to create server instance directories."
-    exit 8
-fi
+mkdir -p "${d}{SERVER_CONFIG_PATH}/configDropins/overrides" || { echo "ERROR: Failed to create server instance directories."; exit 8; }
+mkdir -p "${d}{SERVER_CONFIG_PATH}/workarea" || { echo "ERROR: Failed to create server instance directories."; exit 8; }
+mkdir -p "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}/report" || { echo "ERROR: Failed to create server instance directories."; exit 8; }
 
 echo "------------------------------------------------------------------"
 echo "Setting ownership and permissions for ${instance-CYR_liberty_user_id}:${instance-CYR_liberty_group}"
 echo "------------------------------------------------------------------"
 
-chown -R "${instance-CYR_liberty_user_id}:${instance-CYR_liberty_group}" "${d}{CONFIG_DIR}"
-chown -R "${instance-CYR_liberty_user_id}:${instance-CYR_liberty_group}" "${d}{RUNTIME_DIR}"
-chmod -R 775 "${d}{CONFIG_DIR}"
-chmod -R 775 "${d}{RUNTIME_DIR}"
-
-if [ ${d}? -ne 0 ]; then
-    echo "ERROR: Failed to set ownership/permissions."
-    exit 8
-fi
+chown "${instance-CYR_liberty_user_id}:${instance-CYR_liberty_group}" "${d}{CONFIG_DIR}" "${d}{CONFIG_DIR}/servers" "${d}{SERVER_CONFIG_PATH}" "${d}{SERVER_CONFIG_PATH}/configDropins" "${d}{SERVER_CONFIG_PATH}/configDropins/overrides" "${d}{SERVER_CONFIG_PATH}/workarea" "${d}{RUNTIME_DIR}" "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}" "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}/report" || { echo "ERROR: Failed to set ownership."; exit 8; }
+chmod 775 "${d}{CONFIG_DIR}" "${d}{CONFIG_DIR}/servers" "${d}{SERVER_CONFIG_PATH}" "${d}{SERVER_CONFIG_PATH}/configDropins" "${d}{SERVER_CONFIG_PATH}/configDropins/overrides" "${d}{SERVER_CONFIG_PATH}/workarea" "${d}{RUNTIME_DIR}" "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}" "${d}{RUNTIME_DIR}/${d}{SERVER_NAME}/report" || { echo "ERROR: Failed to set permissions."; exit 8; }
 
 echo "Created:"
 echo "  - ${d}{SERVER_CONFIG_PATH}"
