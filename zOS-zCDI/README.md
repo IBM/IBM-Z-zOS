@@ -6,11 +6,11 @@ A detailed documentation of how to use the installation workflows can be found i
 
 ## Prerequisites
 
-- z/OS system with z/OSMF configured and running
+- z/OS system with z/OSMF configured and running. The z/OSMF workflow instance must be executed on the same z/OS system (LPAR) where the active z/OSMF server is running, or `/tmp` must be mounted in a shared file system accessible by all sysplex members.
 - RACF as the security manager
 - zCDI installed through SMP/E (`/usr/lpp/IBM/cyr` by default), including the `base` directory with `server.xml`, `apps`, and the Data Receiver assets in `base/DR`
 - WebSphere Liberty for z/OS installed
-- 64-bit Java 17 or later is required, and Java 25 or later is recommended. The Liberty workflow checks only that `<CYR_java_home>/bin/java` exists and is executable and prints its version. It does not verify the Java version or that it is 64-bit.
+- 64-bit Java 25 or later is required. The Liberty workflow checks that `<CYR_java_home>/bin/java` exists and is executable, and fails if the Java version is earlier than 25. It does not verify that Java is 64-bit.
 - Db2 for z/OS V13 or later, with the zCDI SQL members uploaded to the dataset named in `CYR_SQL_PDS`
 - ICSF and the IBM-supplied CSFSERV profiles, if you use HARDWARE key storage (`CYR_KEY_STORAGE=HARDWARE`)
 - A target PROCLIB dataset (`CYR_proclib_dsname`) that is in the active JES PROCLIB concatenation
@@ -72,6 +72,7 @@ You can remove the PAX files from `/tmp` after they are unpacked.
 
 1. Review and edit the sample properties file for each workflow. See [Properties Files](#properties-files).
 2. In z/OSMF, open the **Workflows** task and create a workflow from the workflow definition file in the directory where you unpacked it (`setupZcdiRacf.xml`, `setupZcdiDb2.xml`, or `provisionZcdiServer.xml`).
+   - **System Selection:** Set the **System** field to the z/OS system (LPAR) where the active z/OSMF server is running. If z/OSMF is hosted on one system (e.g., `C09`) and the target **System** is set to another (e.g., `C0D`) while `/tmp` is a system-unique TFS/zFS, shell-based steps will fail to locate generated wrapper scripts in `/tmp`.
 3. Run the workflows in the order that is described in [Workflow Structure](#workflow-structure): RACF, then Db2, then Liberty Server.
 
 ## Workflow Structure
@@ -142,6 +143,16 @@ Copy each sample file to a writable location and adjust the values to match your
 - Db2 password encoding (`CYR_db2_password`, an AES-encoded `{aes}...` string):
   - SOFTWARE key storage: run `securityUtility encode` after RACF Phase 8, using the command shown there.
   - HARDWARE key storage: encode in Liberty workflow Step 4b, after Step 4a has generated `java.security`. Enter a placeholder value in the properties file until then.
+
+## Troubleshooting
+
+### Shell Step Failure: FSUM7351 / OSHELL Exit Status = 127 on `/tmp/-scriptShellFile.sh`
+
+| Field | Description |
+|---|---|
+| **Symptom** | A workflow step executed as a UNIX shell script (such as RACF Phase 4a `setup_ca.sh`) fails with `OSHELL Exit Status = 127` and `FSUM7351 not found on /<SYSNAME>/tmp/-scriptShellFile.sh`. |
+| **Cause** | The workflow instance was created with a **System** value pointing to an LPAR different from the one hosting the active z/OSMF instance, and `/tmp` is mounted as a system-specific / unshared file system (TFS or local zFS). z/OSMF writes the temporary script wrapper to `/tmp` on its host LPAR, making it inaccessible to the target LPAR where OSHELL executes. |
+| **Resolution** | Recreate the workflow instance on the z/OSMF server running on the target LPAR and select that target LPAR in the **System** field. Alternatively, ensure `/tmp` is in a shared file system accessible across all sysplex members. |
 
 ## Change Notes
 

@@ -76,6 +76,9 @@ echo "  ========================================"
 
 # ----------------------------------------------------------------
 # Check 1: STARTED class profiles - must NOT exist (CYR-specific)
+# NOTE: These are GENERIC profiles (<STC>.**). Do NOT add NOGENERIC
+# to RLIST here - it only matches discrete profiles, so it returns
+# RC 4 (not found) even when the profile exists.
 # ----------------------------------------------------------------
 echo ""
 echo "  [CHECK 1] STARTED profiles (must be absent - CYR-specific)"
