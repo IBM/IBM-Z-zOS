@@ -155,9 +155,10 @@
 
         <step name="setupWsguest" optional="true">
             <title>Phase 1c: Verify and Create WSGUEST Group and User</title>
-            <description>Checks if WSGUEST already exists and self-skips if both group and user
-                are present. If absent, runs pre-flight checks then creates the WSGUEST exclusive
-                RACF group and the WSGUEST unauthenticated user ID in a single step.
+            <description>Checks if the WSGUEST user already exists and self-skips if it is present
+                (the group is not checked). If the user is absent, runs pre-flight checks, creates
+                the WSGUEST RACF group only if it does not already exist, then creates the WSGUEST
+                unauthenticated user ID with that group as DFLTGRP, in a single step.
                 IBM-mandatory when CLASSACT(APPL) is active. WSGUEST must be NOPASSWORD,
                 NOOIDCARD, and RESTRICTED. A PERMIT to the APPL profile (Phase 3) is required
                 separately.</description>
@@ -182,15 +183,15 @@
                 Default is /u. Override CYR_HOME_PARENT_DIR if your site uses a different base path.<br/><br/>
                 This step runs <b>setup_wsguest.sh</b> which handles all three sub-phases in one operation.<br/><br/>
                 <b>Self-skip check (first):</b><br/>
-                If ${instance-CYR_WSGUEST_GROUP} AND ${instance-CYR_WSGUEST_USERID} both already exist in RACF,
-                this step completes immediately with no RACF changes.<br/><br/>
-                <b>Part 1 — Pre-flight checks (only if WSGUEST is absent):</b><br/>
+                If user ${instance-CYR_WSGUEST_USERID} already exists in RACF, this step completes
+                immediately with no RACF changes. The group ${instance-CYR_WSGUEST_GROUP} is not checked.<br/><br/>
+                <b>Part 1 — Pre-flight checks (only if the WSGUEST user is absent):</b><br/>
                 Check 0: WSGUEST GID/UID/user ID must not clash with Angel or Liberty values.<br/>
-                Check 1: WSGUEST group ${instance-CYR_WSGUEST_GROUP} must be absent.<br/>
-                Check 2: WSGUEST GID ${instance-CYR_WSGUEST_GID} must be free.<br/>
+                Check 1: WSGUEST group ${instance-CYR_WSGUEST_GROUP} — if it exists it is reused as-is; if absent it will be created.<br/>
+                Check 2: (MANUAL only, and only if the group must be created) WSGUEST GID ${instance-CYR_WSGUEST_GID} must be free.<br/>
                 Check 3: WSGUEST user ${instance-CYR_WSGUEST_USERID} must be absent.<br/><br/>
                 <b>Part 2 — Creation (only runs if ALL checks pass):</b><br/>
-                ADDGROUP ${instance-CYR_WSGUEST_GROUP} SUPGROUP(${instance-CYR_SUPGROUP}) OMVS(GID(${instance-CYR_WSGUEST_GID}))<br/>
+                ADDGROUP ${instance-CYR_WSGUEST_GROUP} SUPGROUP(${instance-CYR_SUPGROUP}) OMVS(GID(${instance-CYR_WSGUEST_GID})) — only if the group does not already exist<br/>
                 ADDUSER ${instance-CYR_WSGUEST_USERID} DFLTGRP(${instance-CYR_WSGUEST_GROUP}) NOPASSWORD NOOIDCARD RESTRICTED OMVS(UID(${instance-CYR_WSGUEST_UID}) HOME('${instance-CYR_HOME_PARENT_DIR}/${instance-CYR_WSGUEST_USERID}'))<br/><br/>
                 If pre-flight fails — fix the reported issues and re-run this step.
             </p></instructions>

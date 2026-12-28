@@ -18,7 +18,7 @@
 -->
 <step name="verifyPrerequisites" optional="false">
     <title>Verify System &amp; Product Prerequisites</title>
-    <description>Validates the presence of the 64-bit Java SDK, WebSphere Liberty runtime binaries, SMP/E product installation directories, and RACF OMVS segment definitions.</description>
+    <description>Validates the presence and version of the 64-bit Java SDK (Java 25 or later is required; the step fails on an earlier version), WebSphere Liberty runtime binaries, SMP/E product installation directories, and RACF OMVS segment definitions.</description>
     <variableValue name="CYR_product_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
     <variableValue name="CYR_liberty_install_dir" scope="instance" noPromptIfSet="false" required="true"/>
     <variableValue name="CYR_java_home" scope="instance" noPromptIfSet="false" required="true"/>
@@ -30,6 +30,10 @@
     <instructions substitution="true"><p>
         Run the prerequisite verification script to ensure all system dependencies
         and product binaries are accessible before provisioning begins.<br/><br/>
+
+        <b>Java requirement:</b> CYR_java_home (${instance-CYR_java_home}) must point to a
+        64-bit <b>Java 25 or later</b> installation. This step runs
+        <b>java -version</b> and FAILS if the detected version is earlier than 25.<br/><br/>
 
         <b>BEFORE RUNNING THIS STEP — zFS Filesystems must be mounted:</b><br/>
         This step will FAIL if the following directories are not already mounted as zFS filesystems:<br/>

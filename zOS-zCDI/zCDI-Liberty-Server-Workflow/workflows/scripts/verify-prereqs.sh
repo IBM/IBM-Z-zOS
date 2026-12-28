@@ -67,10 +67,34 @@ else
     ERRORS=${d}((ERRORS + 1))
 fi
 
-printf "Checking 64-bit Java runtime (${instance-CYR_java_home})... "
+MIN_JAVA_MAJOR=25
+printf "Checking 64-bit Java runtime, version ${d}{MIN_JAVA_MAJOR}+ (${instance-CYR_java_home})... "
 if [ -x "${d}{JAVA_HOME}/bin/java" ]; then
     JAVA_VER=${d}("${d}{JAVA_HOME}/bin/java" -version 2>&1 | head -n 1)
-    echo "OK (${d}{JAVA_VER})"
+    # Extract version string between quotes, e.g. 25.0.1 or 1.8.0_321
+    JAVA_VER_STR=${d}(echo "${d}{JAVA_VER}" | sed -n 's/.*"\([^"]*\)".*/\1/p')
+    if [ "${d}{JAVA_VER_STR#1.}" != "${d}{JAVA_VER_STR}" ]; then
+        # Legacy 1.x scheme (1.8.0 = Java 8)
+        JAVA_MAJOR=${d}(echo "${d}{JAVA_VER_STR}" | cut -d. -f2)
+    else
+        JAVA_MAJOR=${d}(echo "${d}{JAVA_VER_STR}" | sed 's/[^0-9].*//')
+    fi
+    case "${d}{JAVA_MAJOR}" in
+        ''|*[!0-9]*)
+            echo "WARNING (${d}{JAVA_VER})"
+            echo "  WARNING: Unable to determine the Java major version; ensure Java ${d}{MIN_JAVA_MAJOR} or later is used."
+            ;;
+        *)
+            if [ "${d}{JAVA_MAJOR}" -ge "${d}{MIN_JAVA_MAJOR}" ]; then
+                echo "OK (${d}{JAVA_VER})"
+            else
+                echo "FAILED"
+                echo "  ERROR: Java ${d}{JAVA_MAJOR} found at ${d}{JAVA_HOME}; Java ${d}{MIN_JAVA_MAJOR} or later is required."
+                echo "  Detected: ${d}{JAVA_VER}"
+                ERRORS=${d}((ERRORS + 1))
+            fi
+            ;;
+    esac
 else
     echo "FAILED"
     echo "  ERROR: ${d}{JAVA_HOME}/bin/java is missing or not executable."

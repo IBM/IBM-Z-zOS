@@ -37,27 +37,43 @@
 
         <step name="captureDb2Group" optional="false">
             <title>Phase 1a: Capture Db2 group status</title>
-            <description>Issues -DISPLAY GROUP against subsystem ${instance-CYR_DB2_SUBSYSTEM}
-                and saves the output to a work file for Phase 1b. Read-only.</description>
+            <description>Issues -DISPLAY GROUP against subsystem ${instance-CYR_DB2_SUBSYSTEM},
+                verifies stored procedure SYSPROC.DSNUTILU is enabled in Db2, and confirms its
+                WLM application environment is in AVAILABLE or ACTIVE state. Saves group status to a work
+                file for Phase 1b. Read-only.</description>
             <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
             <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
 
             <variableValue name="CYR_DB2_SUBSYSTEM" scope="instance" noPromptIfSet="false" required="true"/>
             <variableValue name="CYR_DB2_HLQ"       scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB"    scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_PLAN"      scope="instance" noPromptIfSet="false" required="true"/>
             <variableValue name="CYR_DB2_TEMP_DIR"  scope="instance" noPromptIfSet="true"  required="false"/>
 
             <instructions substitution="true"><p>
                 <b>Prerequisites:</b><br/>
-                The user running this step needs authority to issue Db2 commands through the DSN
-                command processor, and READ access to ${instance-CYR_DB2_HLQ}.SDSNLOAD.<br/><br/>
-                This step submits a batch job. It runs <b>-DISPLAY GROUP</b> against
-                <b>${instance-CYR_DB2_SUBSYSTEM}</b> and writes the output to a work file in
-                ${instance-CYR_DB2_TEMP_DIR}. Phase 1b reads and then deletes that file.<br/><br/>
-                <b>Expected result:</b> job ends with RC=0.<br/><br/>
+                The user running this step needs:
+                <ul>
+                    <li>Authority to issue Db2 commands through the DSN command processor and execute DSNTEP2 (plan ${instance-CYR_DB2_PLAN}).</li>
+                    <li>READ access to ${instance-CYR_DB2_HLQ}.SDSNLOAD and ${instance-CYR_DB2_RUNLIB}.</li>
+                    <li>SELECT authority on SYSIBM.SYSROUTINES.</li>
+                    <li>SDSF batch authority (ISFCMD) and RACF OPERCMDS authority for <code>MVS.DISPLAY.WLM</code> (to query WLM application environment status).</li>
+                </ul>
+                This step submits a batch job that performs pre-flight verification:
+                <ul>
+                    <li>Runs <b>-DISPLAY GROUP</b> against <b>${instance-CYR_DB2_SUBSYSTEM}</b> and writes output to a work file in ${instance-CYR_DB2_TEMP_DIR} (consumed and deleted by Phase 1b).</li>
+                    <li>Queries <b>SYSIBM.SYSROUTINES</b> for stored procedure <b>SYSPROC.DSNUTILU</b> and dynamically identifies its WLM application environment.</li>
+                    <li>Queries SDSF to confirm the detected WLM application environment is in <b>AVAILABLE</b> or <b>ACTIVE</b> state.</li>
+                </ul>
+                <b>Expected result:</b> job ends with RC=0 (or RC=4).<br/><br/>
                 <b>If it fails:</b><br/>
                 - Confirm the subsystem is started: <code>/D A,${instance-CYR_DB2_SUBSYSTEM}</code><br/>
-                - Confirm ${instance-CYR_DB2_HLQ}.SDSNLOAD exists and is readable.<br/>
-                - Review SYSTSPRT and SYSPRINT for the job in SDSF (=S.ST).
+                - Confirm ${instance-CYR_DB2_HLQ}.SDSNLOAD and ${instance-CYR_DB2_RUNLIB} exist and are readable.<br/>
+                - Confirm plan ${instance-CYR_DB2_PLAN} is bound and executable.<br/>
+                - <b>If SYSPROC.DSNUTILU is missing:</b> contact your Db2 Administrator to install and enable <code>SYSPROC.DSNUTILU</code> (required for Db2 utilities in IBM zCDI). See: <a href="https://www.ibm.com/docs/en/db2-for-zos/13.0.0?topic=db2-dsnutilu" target="_blank">Db2 DSNUTILU documentation</a>.<br/>
+                - <b>If WLM environment is STOPPED:</b> resume it using console command: <code>/V WLM,APPLENV=&lt;wlm_env&gt;,RESUME</code><br/>
+                - <b>If SDSF command fails:</b> verify SDSF batch and RACF OPERCMDS (<code>MVS.DISPLAY.WLM</code>) permissions.<br/>
+                - Review SYSTSPRT, SYSPRINT, and STDOUT for the job in SDSF (=S.ST).
             </p></instructions>
             <weight>1</weight>
             <skills>Db2 System Administration</skills>
@@ -65,7 +81,7 @@
 
             <template>
                 <fileTemplate substitution="true">jcl/capture-db2-group.jcl</fileTemplate>
-                <submitAs maxRc="0">JCL</submitAs>
+                <submitAs maxRc="4">JCL</submitAs>
                 <maxLrecl>80</maxLrecl>
             </template>
         </step>
@@ -114,8 +130,8 @@
             <runAsUser substitution="true">$!{instance-CYR_DB2_ADMIN}</runAsUser>
             <approver substitution="true">$!{instance-CYR_DB2_APPROVER}</approver>
 
-            <variableValue name="CYR_DB2_HLQ"    scope="instance" noPromptIfSet="true"  required="true"/>
-            <variableValue name="CYR_DB2_RUNLIB" scope="instance" noPromptIfSet="false" required="true"/>
+            <variableValue name="CYR_DB2_HLQ"    scope="instance" noPromptIfSet="true" required="true"/>
+            <variableValue name="CYR_DB2_RUNLIB" scope="instance" noPromptIfSet="true" required="true"/>
             <variableValue name="CYR_SQL_PDS"    scope="instance" noPromptIfSet="false" required="true"/>
 
             <instructions substitution="true"><p>

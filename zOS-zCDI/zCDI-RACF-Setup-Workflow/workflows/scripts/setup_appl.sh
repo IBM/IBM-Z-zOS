@@ -79,7 +79,7 @@ echo ""
 echo "  [CHECK 1] APPL profile (must be absent - CYR-specific)"
 echo "  ----------------------------------------"
 
-tsocmd "RLIST APPL $SAF_PREFIX"
+tsocmd "RLIST APPL $SAF_PREFIX NOGENERIC"
 echo $? > "$RCFILE"
 APPL_RC=$(cat "$RCFILE")
 rm -f "$RCFILE"

@@ -55,14 +55,13 @@ fi
 # 2. Create Writable Instance Directory Hierarchy
 # ------------------------------------------------------------------------------
 echo "Creating Data Receiver instance directories..."
-mkdir -p "${d}{DR_DIR}/outputs"
-mkdir -p "${d}{DR_DIR}/staging"
-mkdir -p "${d}{DR_DIR}/logs"
+mkdir -p "${d}{DR_DIR}/outputs" || { echo "ERROR: Failed to create directories under ${d}{DR_DIR}"; exit 8; }
+mkdir -p "${d}{DR_DIR}/staging" || { echo "ERROR: Failed to create directories under ${d}{DR_DIR}"; exit 8; }
+mkdir -p "${d}{DR_DIR}/logs" || { echo "ERROR: Failed to create directories under ${d}{DR_DIR}"; exit 8; }
 
-if [ ${d}? -ne 0 ]; then
-    echo "ERROR: Failed to create directories under ${d}{DR_DIR}"
-    exit 8
-fi
+echo "Setting ownership and permissions on Data Receiver instance directories..."
+chown "${d}{LIBERTY_USER}:${d}{LIBERTY_GROUP}" "${d}{DR_DIR}" "${d}{DR_DIR}/outputs" "${d}{DR_DIR}/staging" "${d}{DR_DIR}/logs" || { echo "ERROR: Failed to set ownership on Data Receiver directories."; exit 8; }
+chmod 766 "${d}{DR_DIR}" "${d}{DR_DIR}/outputs" "${d}{DR_DIR}/staging" "${d}{DR_DIR}/logs" || { echo "ERROR: Failed to set permissions on Data Receiver directories."; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -74,16 +73,17 @@ cd "${d}{DR_DIR}" || exit 8
 # Clean stale symlinks
 rm -f DataReceiver.jar DynamicLogging.jar DataReceiver.sh ZDataReceiver.sh ZTagFiles.sh setupDataReceiverTLS.sh setupDRTraceTLS.sh importCertificate.sh importServiceFile.sh migrateDataReceiverTLS.sh
 
-ln -sf "${d}{DR_BASE}/DataReceiver.jar" DataReceiver.jar
-ln -sf "${d}{DR_BASE}/DynamicLogging.jar" DynamicLogging.jar
+LINK_FAIL=0
+ln -sf "${d}{DR_BASE}/DataReceiver.jar" DataReceiver.jar || LINK_FAIL=1
+ln -sf "${d}{DR_BASE}/DynamicLogging.jar" DynamicLogging.jar || LINK_FAIL=1
 
 for s in ZDataReceiver.sh ZTagFiles.sh DataReceiver.sh setupDataReceiverTLS.sh setupDRTraceTLS.sh importCertificate.sh importServiceFile.sh migrateDataReceiverTLS.sh; do
     if [ -f "${d}{DR_BASE}/${d}{s}" ]; then
-        ln -sf "${d}{DR_BASE}/${d}{s}" "${d}{s}"
+        ln -sf "${d}{DR_BASE}/${d}{s}" "${d}{s}" || LINK_FAIL=1
     fi
 done
 
-if [ ${d}? -ne 0 ]; then
+if [ ${d}{LINK_FAIL} -ne 0 ]; then
     echo "ERROR: Failed to create symbolic links to ${d}{DR_BASE}"
     exit 8
 fi
@@ -127,7 +127,7 @@ if [ ${d}{GEN_RC} -ne 0 ]; then
     echo "ERROR: Failed to generate ${d}{DR_DIR}/cdpdr.properties"
     exit 8
 fi
-chtag -tc ISO8859-1 "${d}{DR_DIR}/cdpdr.properties"
+chtag -tc ISO8859-1 "${d}{DR_DIR}/cdpdr.properties" || { echo "ERROR: Failed to tag ${d}{DR_DIR}/cdpdr.properties"; exit 8; }
 echo "OK"
 
 # ------------------------------------------------------------------------------
@@ -135,11 +135,11 @@ echo "OK"
 # ------------------------------------------------------------------------------
 echo "Copying log4j2 configuration..."
 if [ -f "${d}{DR_BASE}/Zlog4j2.xml" ]; then
-    cp "${d}{DR_BASE}/Zlog4j2.xml" "${d}{DR_DIR}/Zlog4j2.xml"
+    cp "${d}{DR_BASE}/Zlog4j2.xml" "${d}{DR_DIR}/Zlog4j2.xml" || { echo "ERROR: Failed to copy Zlog4j2.xml"; exit 8; }
 fi
 
 if [ -f "${d}{DR_BASE}/log4j2.xml" ]; then
-    cp "${d}{DR_BASE}/log4j2.xml" "${d}{DR_DIR}/log4j2.xml"
+    cp "${d}{DR_BASE}/log4j2.xml" "${d}{DR_DIR}/log4j2.xml" || { echo "ERROR: Failed to copy log4j2.xml"; exit 8; }
 fi
 echo "OK"
 
@@ -148,7 +148,7 @@ echo "OK"
 # ------------------------------------------------------------------------------
 echo "Copying jvm.options..."
 if [ -f "${d}{DR_BASE}/jvm.options" ]; then
-    cp "${d}{DR_BASE}/jvm.options" "${d}{DR_DIR}/jvm.options"
+    cp "${d}{DR_BASE}/jvm.options" "${d}{DR_DIR}/jvm.options" || { echo "ERROR: Failed to copy jvm.options"; exit 8; }
     echo "OK"
 fi
 
@@ -157,17 +157,20 @@ fi
 # ------------------------------------------------------------------------------
 echo "Setting ownership and permissions on ${d}{DR_DIR}..."
 
-# Real files and directories only. chown/chmod -R would follow the symlinks into the
+# Real files and directories only. Do not use -R as it would follow symlinks into the
 # read-only SMP/E base and change ownership and mode of the base files.
-find "${d}{DR_DIR}" ! -type l -exec chown "${d}{LIBERTY_USER}:${d}{LIBERTY_GROUP}" {} \;
-if [ ${d}? -ne 0 ]; then
-    echo "ERROR: Failed to set ownership on ${d}{DR_DIR}"
+# find returns 0 even when -exec fails, so print every path where the command failed.
+CHOWN_FAILED=${d}(find "${d}{DR_DIR}" ! -type l ! -exec chown "${d}{LIBERTY_USER}:${d}{LIBERTY_GROUP}" {} \; -print)
+if [ -n "${d}{CHOWN_FAILED}" ]; then
+    echo "ERROR: Failed to set ownership on:"
+    echo "${d}{CHOWN_FAILED}"
     exit 8
 fi
 
-find "${d}{DR_DIR}" ! -type l -exec chmod 766 {} \;
-if [ ${d}? -ne 0 ]; then
-    echo "ERROR: Failed to set permissions on ${d}{DR_DIR}"
+CHMOD_FAILED=${d}(find "${d}{DR_DIR}" ! -type l ! -exec chmod 766 {} \; -print)
+if [ -n "${d}{CHMOD_FAILED}" ]; then
+    echo "ERROR: Failed to set permissions on:"
+    echo "${d}{CHMOD_FAILED}"
     exit 8
 fi
 

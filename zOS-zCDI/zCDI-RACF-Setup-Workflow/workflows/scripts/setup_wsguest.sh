@@ -25,18 +25,23 @@
 # into a single z/OSMF step submitted as TSO-UNIX-shell.
 #
 # Flow:
-#   Self-skip: If WSGUEST group AND user BOTH already exist in RACF
+#   Self-skip: If the WSGUEST user ID already exists in RACF
 #              -> print already exists, exit 0 immediately
-#   Part 1:    Pre-flight checks (same logic as check_wsguest_preflight.sh)
+#              (the WSGUEST group is NOT checked in this case)
+#   Part 1:    Pre-flight checks (only if the user is absent)
 #              If ANY check fails -> print RACF-PREFLIGHT-FAILED and exit 4
 #   Part 2:    Only reached if ALL checks pass
-#              ADDGROUP WSGUEST then ADDUSER WSGUEST, verifies each
+#              ADDGROUP WSGUEST only if the group is absent (an existing
+#              group is reused as-is), then ADDUSER WSGUEST into that group
+#              and verify
 #
 # Variables consumed:
 #   CYR_SUPGROUP        - superior group (locked from Phase 1a)
-#   CYR_WSGUEST_GROUP   - WSGUEST exclusive RACF group (must not exist)
-#   CYR_WSGUEST_GID     - WSGUEST group OMVS GID (must be free)
-#   CYR_WSGUEST_USERID  - WSGUEST user ID (must not exist)
+#   CYR_WSGUEST_GROUP   - WSGUEST RACF group (created only if absent;
+#                         an existing group is reused)
+#   CYR_WSGUEST_GID     - WSGUEST group OMVS GID (must be free; only used
+#                         when the group has to be created)
+#   CYR_WSGUEST_USERID  - WSGUEST user ID (if it exists, step self-skips)
 #   CYR_WSGUEST_UID     - WSGUEST OMVS UID (must be free)
 #   CYR_ANGEL_USERID    - Angel user ID (for clash check)
 #   CYR_ANGEL_UID       - Angel OMVS UID (for clash check)
@@ -92,16 +97,12 @@ fi
 echo "  ========================================"
 
 # ================================================================
-# SELF-SKIP: If WSGUEST group AND user both already exist, nothing to do
+# SELF-SKIP: If the WSGUEST user already exists, nothing to do
+# (the WSGUEST group is intentionally not checked)
 # ================================================================
 echo ""
-echo "  [SELF-SKIP CHECK] Does WSGUEST already fully exist?"
+echo "  [SELF-SKIP CHECK] Does the WSGUEST user already exist?"
 echo "  ----------------------------------------"
-
-tsocmd "LISTGRP $WSGUEST_GRP OMVS"
-echo $? > "$RCFILE"
-GRP_EXIST_RC=$(cat "$RCFILE")
-rm -f "$RCFILE"
 
 tsocmd "LISTUSER $WSGUEST_USR"
 echo $? > "$RCFILE"
@@ -109,18 +110,17 @@ USR_EXIST_RC=$(cat "$RCFILE")
 rm -f "$RCFILE"
 
 echo ""
-echo "    WSGUEST Group : $WSGUEST_GRP - $([ "$GRP_EXIST_RC" = "0" ] && echo "EXISTS" || echo "absent")"
 echo "    WSGUEST User  : $WSGUEST_USR - $([ "$USR_EXIST_RC" = "0" ] && echo "EXISTS" || echo "absent")"
 
-if [ "$GRP_EXIST_RC" = "0" ] && [ "$USR_EXIST_RC" = "0" ]; then
-    echo "    OUTCOME       : Both already exist in RACF — no action needed"
+if [ "$USR_EXIST_RC" = "0" ]; then
+    echo "    OUTCOME       : WSGUEST user already exists in RACF — no action needed"
     echo "  ========================================"
     echo ""
-    echo "Phase 1 WSGUEST complete. WSGUEST group and user already exist — self-skipping."
+    echo "Phase 1 WSGUEST complete. WSGUEST user already exists — self-skipping."
     exit 0
 fi
 
-echo "    OUTCOME       : WSGUEST absent — proceeding to pre-flight checks"
+echo "    OUTCOME       : WSGUEST user absent — proceeding to pre-flight checks"
 
 # ================================================================
 # PART 1 — PRE-FLIGHT CHECKS
@@ -203,11 +203,15 @@ echo "    WSGUEST UID     : no clash with Angel/Liberty UIDs"
 echo "    WSGUEST GID     : no clash with Phase 1 group GIDs"
 
 # ----------------------------------------------------------------
-# Check 1: WSGUEST group must be ABSENT
+# Check 1: WSGUEST group status
+# Present -> reuse as-is (no further group checks)
+# Absent  -> will be created in Part 2
 # ----------------------------------------------------------------
 echo ""
-echo "  [CHECK 1] WSGUEST group availability"
+echo "  [CHECK 1] WSGUEST group status"
 echo "  ----------------------------------------"
+
+GRP_EXISTS=0
 
 tsocmd "LISTGRP $WSGUEST_GRP OMVS"
 echo $? > "$RCFILE"
@@ -215,23 +219,25 @@ GRP_RC=$(cat "$RCFILE")
 rm -f "$RCFILE"
 
 if [ "$GRP_RC" = "0" ]; then
-    echo "    $WSGUEST_GRP : EXISTS (unexpected — verify and retry)"
-    FAIL=1
+    echo "    $WSGUEST_GRP : EXISTS - will be used as the WSGUEST default group"
+    GRP_EXISTS=1
 elif [ "$GRP_RC" = "4" ]; then
-    echo "    $WSGUEST_GRP : OK - absent, safe to create"
+    echo "    $WSGUEST_GRP : absent - will be created"
 else
     echo "    $WSGUEST_GRP : RACF ERROR (RC=$GRP_RC)"
     FAIL=1
 fi
 
 # ----------------------------------------------------------------
-# Check 2: WSGUEST GID must be FREE
+# Check 2: WSGUEST GID must be FREE (only when the group is created)
 # ----------------------------------------------------------------
 echo ""
 echo "  [CHECK 2] WSGUEST GID availability"
 echo "  ----------------------------------------"
 
-if [ "$OMVS_MODE" = "AUTO" ]; then
+if [ "$GRP_EXISTS" = "1" ]; then
+    echo "    Skipped — group $WSGUEST_GRP already exists, no GID needed"
+elif [ "$OMVS_MODE" = "AUTO" ]; then
     echo "    Skipped — AUTO mode, RACF assigns GID via AUTOGID"
 else
     ALL_GRPS=$(tsocmd "LISTGRP * OMVS" 2>/dev/null)
@@ -249,20 +255,16 @@ fi
 
 # ----------------------------------------------------------------
 # Check 3: WSGUEST user ID must be ABSENT
+# (existence already ruled out by the self-skip; reuse its result
+#  to catch RACF errors other than "not found")
 # ----------------------------------------------------------------
 echo ""
 echo "  [CHECK 3] WSGUEST user ID availability"
 echo "  ----------------------------------------"
 
-tsocmd "LISTUSER $WSGUEST_USR"
-echo $? > "$RCFILE"
-USR_RC=$(cat "$RCFILE")
-rm -f "$RCFILE"
+USR_RC="$USR_EXIST_RC"
 
-if [ "$USR_RC" = "0" ]; then
-    echo "    $WSGUEST_USR : EXISTS (unexpected — verify and retry)"
-    FAIL=1
-elif [ "$USR_RC" = "4" ]; then
+if [ "$USR_RC" = "4" ]; then
     echo "    $WSGUEST_USR : OK - absent, safe to create"
 else
     echo "    $WSGUEST_USR : RACF ERROR (RC=$USR_RC)"
@@ -294,7 +296,11 @@ if [ "$FAIL" = "1" ]; then
 fi
 
 echo "    RESULT        : ALL CLEAR — proceeding to WSGUEST creation"
-echo "    WSGUEST Group : $WSGUEST_GRP (GID=$WSGUEST_GID) available"
+if [ "$GRP_EXISTS" = "1" ]; then
+    echo "    WSGUEST Group : $WSGUEST_GRP exists - will be reused"
+else
+    echo "    WSGUEST Group : $WSGUEST_GRP (GID=$WSGUEST_GID) available - will be created"
+fi
 echo "    WSGUEST User  : $WSGUEST_USR (UID=$WSGUEST_UID) available"
 echo "  ========================================"
 
@@ -310,54 +316,62 @@ echo "  ========================================"
 CREATE_FAIL=0
 
 # ----------------------------------------------------------------
-# Step A: ADDGROUP for WSGUEST exclusive group
+# Step A: ADDGROUP for WSGUEST group
+# Skipped when the group already exists (reused as-is)
 # ----------------------------------------------------------------
-echo ""
-echo "  ----------------------------------------"
-echo "    Creating WSGUEST exclusive group"
-echo "    Name       : $WSGUEST_GRP"
-echo "    GID        : $WSGUEST_GID"
-echo "    SuperGroup : $SUPGROUP"
-echo "  ----------------------------------------"
-
-OUTFILE="/tmp/wsg_grp_out_$$.txt"
-if [ "$OMVS_MODE" = "AUTO" ]; then
-    tsocmd "ADDGROUP $WSGUEST_GRP SUPGROUP($SUPGROUP) OMVS(AUTOGID)" > "$OUTFILE" 2>&1
+if [ "$GRP_EXISTS" = "1" ]; then
+    echo ""
+    echo "  ----------------------------------------"
+    echo "    WSGUEST group $WSGUEST_GRP already exists - skipping ADDGROUP"
+    echo "  ----------------------------------------"
 else
-    tsocmd "ADDGROUP $WSGUEST_GRP SUPGROUP($SUPGROUP) OMVS(GID($WSGUEST_GID))" > "$OUTFILE" 2>&1
-fi
-ADD_RC=$?
-ADD_OUT=$(cat "$OUTFILE")
-echo "$ADD_OUT"
-rm -f "$OUTFILE"
+    echo ""
+    echo "  ----------------------------------------"
+    echo "    Creating WSGUEST group"
+    echo "    Name       : $WSGUEST_GRP"
+    echo "    GID        : $WSGUEST_GID"
+    echo "    SuperGroup : $SUPGROUP"
+    echo "  ----------------------------------------"
 
-if [ "$ADD_RC" = "0" ]; then
-    echo "    ADDGROUP : OK (RC=0)"
-    tsocmd "LISTGRP $WSGUEST_GRP OMVS"
-    echo $? > "$RCFILE"
-    LIST_RC=$(cat "$RCFILE")
-    rm -f "$RCFILE"
-    if [ "$LIST_RC" = "0" ]; then
-        echo "    LISTGRP  : CONFIRMED - $WSGUEST_GRP exists with OMVS segment"
+    OUTFILE="/tmp/wsg_grp_out_$$.txt"
+    if [ "$OMVS_MODE" = "AUTO" ]; then
+        tsocmd "ADDGROUP $WSGUEST_GRP SUPGROUP($SUPGROUP) OMVS(AUTOGID)" > "$OUTFILE" 2>&1
     else
-        echo "    LISTGRP  : WARNING - ADDGROUP issued but verification failed (RC=$LIST_RC)"
+        tsocmd "ADDGROUP $WSGUEST_GRP SUPGROUP($SUPGROUP) OMVS(GID($WSGUEST_GID))" > "$OUTFILE" 2>&1
+    fi
+    ADD_RC=$?
+    ADD_OUT=$(cat "$OUTFILE")
+    echo "$ADD_OUT"
+    rm -f "$OUTFILE"
+
+    if [ "$ADD_RC" = "0" ]; then
+        echo "    ADDGROUP : OK (RC=0)"
+        tsocmd "LISTGRP $WSGUEST_GRP OMVS"
+        echo $? > "$RCFILE"
+        LIST_RC=$(cat "$RCFILE")
+        rm -f "$RCFILE"
+        if [ "$LIST_RC" = "0" ]; then
+            echo "    LISTGRP  : CONFIRMED - $WSGUEST_GRP exists with OMVS segment"
+        else
+            echo "    LISTGRP  : WARNING - ADDGROUP issued but verification failed (RC=$LIST_RC)"
+            CREATE_FAIL=1
+        fi
+    else
+        echo "    ADDGROUP : FAILED (RC=$ADD_RC)"
+        if [ "$OMVS_MODE" = "AUTO" ] && echo "$ADD_OUT" | grep -q "IRR52183I"; then
+            echo "    CAUSE    : AUTOGID not available — SHARED.IDS profile missing or executor lacks READ access"
+            echo "    FIX      : Run the following as a RACF SPECIAL user, then re-run this step:"
+            echo "               RDEFINE FACILITY SHARED.IDS UACC(NONE)"
+            echo "               PERMIT SHARED.IDS CLASS(FACILITY) ID(<executor-userid>) ACCESS(READ)"
+            echo "               SETROPTS RACLIST(FACILITY) REFRESH"
+            echo "    ALT FIX  : Set CYR_OMVS_MODE=MANUAL and provide explicit GID/UID values"
+            echo ""
+            echo "RACF-AUTOGID-NOT-AVAILABLE: SHARED.IDS not configured. See instructions above."
+        else
+            echo "    Action   : Investigate RACF error before proceeding"
+        fi
         CREATE_FAIL=1
     fi
-else
-    echo "    ADDGROUP : FAILED (RC=$ADD_RC)"
-    if [ "$OMVS_MODE" = "AUTO" ] && echo "$ADD_OUT" | grep -q "IRR52183I"; then
-        echo "    CAUSE    : AUTOGID not available — SHARED.IDS profile missing or executor lacks READ access"
-        echo "    FIX      : Run the following as a RACF SPECIAL user, then re-run this step:"
-        echo "               RDEFINE FACILITY SHARED.IDS UACC(NONE)"
-        echo "               PERMIT SHARED.IDS CLASS(FACILITY) ID(<executor-userid>) ACCESS(READ)"
-        echo "               SETROPTS RACLIST(FACILITY) REFRESH"
-        echo "    ALT FIX  : Set CYR_OMVS_MODE=MANUAL and provide explicit GID/UID values"
-        echo ""
-        echo "RACF-AUTOGID-NOT-AVAILABLE: SHARED.IDS not configured. See instructions above."
-    else
-        echo "    Action   : Investigate RACF error before proceeding"
-    fi
-    CREATE_FAIL=1
 fi
 
 # ----------------------------------------------------------------
@@ -371,7 +385,7 @@ if [ "$CREATE_FAIL" = "0" ]; then
     echo "    Creating WSGUEST unauthenticated user ID"
     echo "    UserID  : $WSGUEST_USR"
     echo "    UID     : $WSGUEST_UID"
-    echo "    DFLTGRP : $WSGUEST_GRP (exclusive - no other members)"
+    echo "    DFLTGRP : $WSGUEST_GRP"
     echo "  ----------------------------------------"
 
     OUTFILE="/tmp/wsg_usr_out_$$.txt"
@@ -432,11 +446,16 @@ if [ "$CREATE_FAIL" = "1" ]; then
     exit 8
 fi
 
-echo "    RESULT          : WSGUEST GROUP AND USER CREATED AND VERIFIED"
-echo "    WSGUEST Group   : $WSGUEST_GRP (GID=$WSGUEST_GID) exclusive - no other members"
+if [ "$GRP_EXISTS" = "1" ]; then
+    echo "    RESULT          : WSGUEST USER CREATED AND VERIFIED (existing group reused)"
+    echo "    WSGUEST Group   : $WSGUEST_GRP (already existed)"
+else
+    echo "    RESULT          : WSGUEST GROUP AND USER CREATED AND VERIFIED"
+    echo "    WSGUEST Group   : $WSGUEST_GRP (GID=$WSGUEST_GID) created"
+fi
 echo "    WSGUEST User    : $WSGUEST_USR NOPASSWORD NOOIDCARD RESTRICTED"
 echo "    NOTE            : PERMIT $WSGUEST_USR to APPL in Phase 3 is MANDATORY"
 echo "  ========================================"
 echo ""
-echo "Phase 1 WSGUEST complete. WSGUEST group and user created and verified."
+echo "Phase 1 WSGUEST complete. WSGUEST user created and verified."
 exit 0

@@ -45,8 +45,8 @@
 
 <variable name="CYR_java_home" visibility="public">
   <label>Java Home Directory</label>
-  <abstract>64-bit Java runtime home path</abstract>
-  <description>The path to the 64-bit Java SDK home directory (Java 25+ recommended).</description>
+  <abstract>64-bit Java runtime home path (Java 25 or later required)</abstract>
+  <description>The path to the 64-bit Java SDK home directory. Java 25 or later is required; the Verify Prerequisites step fails if the Java version at this path is earlier than 25.</description>
   <category>Installation Paths</category>
   <string>
     <regularExpression>^\/([A-z0-9-_+\.]+\/)*([A-z0-9-_+\.])*[^\/\s]$</regularExpression>
